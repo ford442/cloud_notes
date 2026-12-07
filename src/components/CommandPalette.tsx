@@ -42,7 +42,17 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
   const [fullNotesContent, setFullNotesContent] = useState<Map<string, Note>>(new Map());
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input and load content when opened
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen && !prevIsOpen) {
+    setQuery('');
+    setResults([]);
+    setSelectedIndex(0);
+    setPrevIsOpen(true);
+  } else if (!isOpen && prevIsOpen) {
+    setPrevIsOpen(false);
+  }
+
+  // 1. Data Loading Effect
   useEffect(() => {
     if (isOpen) {
       const loadContents = async () => {
@@ -62,13 +72,23 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
           console.error("Failed to load full note content for command palette", e);
         }
       };
+      // Fire and forget the async load so it doesn't block the render cycle
       loadContents();
+    }
+  }, [isOpen]);
 
-      setTimeout(() => {
-        inputRef.current?.focus();
-        setQuery('');
-        setSelectedIndex(0);
-      }, 50);
+  // 2. Focus Management Effect
+  useEffect(() => {
+    if (isOpen) {
+      if (inputRef.current) {
+        // requestAnimationFrame ensures the DOM has painted the input element
+        // before we attempt to capture the browser's focus.
+        // Use a slight delay or multiple requestAnimationFrames if needed, but for now we wait for the paint.
+        // A short timeout works well in React + Framer Motion modals.
+        setTimeout(() => {
+          inputRef.current?.focus();
+        }, 50);
+      }
     }
   }, [isOpen]);
 
@@ -159,7 +179,7 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
     // Ensure Decrypt Note is always available if any note is selected
     let finalActions = [...defaultActions, ...actions, ...noteItems];
     const currentNote = typeof window !== 'undefined' ? ((window as any).__DEBUG_GET_CURRENT_NOTE ? (window as any).__DEBUG_GET_CURRENT_NOTE() : PluginRegistry.getCurrentNote()) : null;
-    if ((currentNote && currentNote.content && currentNote.content.includes('---ENCRYPTED_V1---')) || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED)) {
+    if ((currentNote && currentNote.content && currentNote.content.trim().startsWith('---ENCRYPTED_V1---')) || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED)) {
         const decryptAction = actions.find(a => a.id === 'decrypt-note');
         if (decryptAction) {
             finalActions = [decryptAction, ...finalActions.filter(a => a.id !== 'decrypt-note')];
@@ -289,10 +309,10 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex(prev => (prev + 1) % results.length);
+        setSelectedIndex(prev => (prev + 1) % (results.length || 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex(prev => (prev - 1 + results.length) % results.length);
+        setSelectedIndex(prev => (prev - 1 + results.length) % (results.length || 1));
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (results[selectedIndex]) {
@@ -357,6 +377,8 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
 
         {/* Modal */}
         <motion.div
+          role="dialog"
+          aria-label="Command Palette"
           initial={{ opacity: 0, scale: 0.95, y: -10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: -10 }}
@@ -439,9 +461,11 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
                     )}
                     {(extendedItem.snippet || item.section === 'Semantic' || contentMatch) && (
                         <div className="text-xs text-slate-400 dark:text-slate-500 truncate flex items-center gap-2 mt-0.5">
-                          {item.section === 'Semantic' && (
+                          {item.section === 'Semantic' ? (
                               <span className="text-amber-500/90 font-bold text-[9px] uppercase tracking-widest border border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 rounded-sm shrink-0">Semantic Match</span>
-                          )}
+                          ) : ['Notes', 'View', 'Editor', 'Commands', 'Actions', 'Integrations'].includes(item.section) && contentMatch ? (
+                              <span className="text-green-500/90 font-bold text-[9px] uppercase tracking-widest border border-green-500/30 bg-green-50 dark:bg-green-500/10 px-1.5 py-0.5 rounded-sm shrink-0">Exact Match</span>
+                          ) : null}
                           {renderSnippet(contentMatch, extendedItem.snippet)}
                         </div>
                     )}

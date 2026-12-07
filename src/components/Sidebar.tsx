@@ -11,8 +11,11 @@ interface SidebarProps {
   isLoading: boolean;
   onMoveNote?: (id: string, newSubject: string, newSection: string) => void;
   onSearchOpen?: () => void;
+  onChatOpen?: () => void;
   onVpsSync?: (onProgress?: (message: string) => void) => Promise<{ pulled: number; pushed: number; errors: string[] }>;
   onToggleGraph?: () => void;
+  onToggleFlashcards?: () => void;
+  dueFlashcardsCount?: number;
 }
 
 // Icons
@@ -37,7 +40,7 @@ const parseMeta = (desc: string) => {
   return { subject: parts[0] || 'General', section: parts[1] || 'Inbox' };
 };
 
-export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveNote, onSearchOpen, onVpsSync, onToggleGraph }: SidebarProps) => {
+export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveNote, onSearchOpen, onChatOpen, onVpsSync, onToggleGraph, onToggleFlashcards, dueFlashcardsCount }: SidebarProps) => {
   const { addToast } = useToast();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
@@ -123,11 +126,25 @@ export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveN
     <div className="w-80 bg-white/60 dark:bg-slate-800/60 backdrop-blur-xl border-r border-slate-200/50 dark:border-slate-700/50 flex flex-col h-full shrink-0 select-none text-sm m-6 mr-0 rounded-2xl shadow-2xl transition-colors duration-200">
       {/* Header */}
       <div className="p-4 border-b border-slate-200/50 dark:border-slate-700/50 space-y-4 transition-colors">
-        <div className="flex justify-between items-center">
-          <h1 className="font-bold text-gray-800 dark:text-gray-100 text-sm tracking-widest flex items-center gap-3">
+        <div className="flex justify-between items-center gap-2">
+          <h1 className="font-bold text-gray-800 dark:text-gray-100 text-sm tracking-widest flex items-center gap-3 min-w-0 truncate">
             <span className="text-blue-500 dark:text-blue-400 text-lg">📚</span> KNOWLEDGE
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {onToggleFlashcards && (
+              <button
+                onClick={onToggleFlashcards}
+                className="relative text-xs p-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 rounded-lg transition-all shadow-sm flex items-center justify-center"
+                title="Review Flashcards"
+              >
+                <span className="w-4 h-4 flex items-center justify-center text-sm">🗂️</span>
+                {(dueFlashcardsCount ?? 0) > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-sm animate-in zoom-in">
+                    {dueFlashcardsCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={onToggleGraph}
               className="text-xs p-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 rounded-lg transition-all shadow-sm flex items-center justify-center"
@@ -140,6 +157,13 @@ export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveN
                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" strokeWidth="2" />
                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" strokeWidth="2" />
               </svg>
+            </button>
+            <button
+              onClick={onChatOpen}
+              className="text-xs p-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 rounded-lg transition-all shadow-sm flex items-center justify-center"
+              title="Second Brain Q&A (Cmd+Shift+L / Cmd+J)"
+            >
+              <span className="w-4 h-4 flex items-center justify-center">🧠</span>
             </button>
             <button
               onClick={onSearchOpen}
@@ -202,7 +226,7 @@ export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveN
                     e.preventDefault();
                     setDragOverTarget(null);
                     const id = e.dataTransfer.getData('text/plain');
-                    if (id && onMoveNote) onMoveNote(id, subject, 'Inbox');
+                    if (id && id !== 'Block Move' && onMoveNote) onMoveNote(id, subject, 'Inbox');
                 }}
                 className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer text-slate-700 dark:text-slate-200 transition-all group ${
                     dragOverTarget === subject
@@ -236,7 +260,7 @@ export const Sidebar = ({ notes, selectedId, onSelect, onNew, isLoading, onMoveN
                             e.preventDefault();
                             setDragOverTarget(null);
                             const id = e.dataTransfer.getData('text/plain');
-                            if (id && onMoveNote) onMoveNote(id, subject, section);
+                            if (id && id !== 'Block Move' && onMoveNote) onMoveNote(id, subject, section);
                         }}
                         className={`flex items-center gap-3 p-2 rounded-xl cursor-pointer text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 transition-colors ${
                             dragOverTarget === `${subject}-${section}`

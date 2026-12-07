@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { marked } from 'marked';
+import ReactMarkdown from 'react-markdown';
 
 interface EditorProps {
   value: string;
@@ -30,7 +30,8 @@ export const Editor = ({ value, onChange }: EditorProps) => {
   const [slashIndex, setSlashIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const htmlContent = mode === 'preview' ? marked.parse(value || '') as string : '';
+  // Early encrypted detection - do this on the raw string
+  const isEncrypted = (value || '').trim().startsWith('---ENCRYPTED_V1---') || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED);
 
   const filteredCommands = COMMANDS.filter(cmd => cmd.label.toLowerCase().includes(slashQuery.toLowerCase()));
 
@@ -38,11 +39,11 @@ export const Editor = ({ value, onChange }: EditorProps) => {
     if (slashMenuOpen) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSlashIndex(prev => (prev + 1) % filteredCommands.length);
+        setSlashIndex(prev => (prev + 1) % (filteredCommands.length || 1));
         return;
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSlashIndex(prev => (prev - 1 + filteredCommands.length) % filteredCommands.length);
+        setSlashIndex(prev => (prev - 1 + filteredCommands.length) % (filteredCommands.length || 1));
         return;
       } else if (e.key === 'Enter') {
         if (filteredCommands[slashIndex]) {
@@ -104,6 +105,20 @@ export const Editor = ({ value, onChange }: EditorProps) => {
     }
     setSlashMenuOpen(false);
   };
+
+  if (isEncrypted) {
+    return (
+      <div className="w-full h-full flex items-center justify-center p-10 bg-slate-50 dark:bg-slate-900" data-testid="encrypted-screen">
+        <div className="text-center max-w-md">
+           <div className="text-5xl mb-4">🔒</div>
+           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Encrypted Note</h2>
+           <p className="text-slate-500 dark:text-slate-400 mb-6">
+             The contents of this note are encrypted. To view or edit it, press <strong>Cmd+K</strong> (or Ctrl+K), search for <strong>Decrypt Note</strong>, and enter your password.
+           </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col w-full h-full bg-transparent relative">
@@ -168,8 +183,9 @@ export const Editor = ({ value, onChange }: EditorProps) => {
         ) : (
           <div
             className="absolute inset-0 w-full h-full overflow-y-auto p-10 leading-loose prose prose-slate dark:prose-invert max-w-none transition-colors duration-200"
-            dangerouslySetInnerHTML={{ __html: htmlContent }}
-          />
+          >
+            <ReactMarkdown>{value || ''}</ReactMarkdown>
+          </div>
         )}
       </div>
     </div>

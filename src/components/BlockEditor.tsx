@@ -1,6 +1,8 @@
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { common, createLowlight } from 'lowlight'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -157,6 +159,10 @@ const BlockEditorInner = ({ noteId, value, onChange, availableNotes = [], onNavi
       StarterKit.configure({
         history: false, // Disabled because we use Yjs + custom undo manager
         link: false, // Disable default Link so we can configure it separately without duplicate names
+        codeBlock: false, // Disable default codeBlock to use lowlight instead
+      }),
+      CodeBlockLowlight.configure({
+        lowlight: createLowlight(common),
       }),
       ...(ydoc ? [Collaboration.configure({
         document: ydoc,
@@ -478,8 +484,16 @@ const BlockEditorInner = ({ noteId, value, onChange, availableNotes = [], onNavi
           // Insert as plain text, removing rich formatting
           editor.chain().focus().insertContent(text).run();
           return; // Exit early since insertContent handles replacement
+        case 'remove-extra-spaces':
+          newText = text.replace(/[ \t]+/g, ' ');
+          break;
         case 'bullet-list':
           editor.chain().focus().toggleBulletList().run();
+          return;
+        case 'insert-html':
+          if (customEvent.detail.payload) {
+             editor.chain().focus('end').insertContent(customEvent.detail.payload).run();
+          }
           return;
       }
 
@@ -573,22 +587,7 @@ export const BlockEditor = (props: BlockEditorProps) => {
   const { value } = props;
 
   // Early encrypted detection - do this on the raw string
-  const [isEncrypted, setIsEncrypted] = useState(value.includes('---ENCRYPTED_V1---') || value.trim().startsWith('---ENCRYPTED_V1---'));
-
-  useEffect(() => {
-    setIsEncrypted(value.includes('---ENCRYPTED_V1---') || value.trim().startsWith('---ENCRYPTED_V1---'));
-  }, [value]);
-
-  useEffect(() => {
-    const handleEncrypted = () => setIsEncrypted(true);
-    const handleDecrypted = () => setIsEncrypted(false);
-    window.addEventListener('note-encrypted', handleEncrypted);
-    window.addEventListener('note-decrypted', handleDecrypted);
-    return () => {
-      window.removeEventListener('note-encrypted', handleEncrypted);
-      window.removeEventListener('note-decrypted', handleDecrypted);
-    };
-  }, []);
+  const isEncrypted = (value || '').trim().startsWith('---ENCRYPTED_V1---') || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED);
 
   if (isEncrypted) {
     return (
