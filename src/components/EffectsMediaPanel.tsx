@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import Fuse from 'fuse.js';
 import { useToast } from './Toast';
 import { effectsMediaAPI, getGcsBucket } from '../services/effectsMediaAPI';
 import type { EffectsMediaItem, EffectsMediaType } from '../services/effectsMediaAPI';
@@ -88,8 +89,12 @@ export const EffectsMediaPanel = ({ onClose }: EffectsMediaPanelProps) => {
 
   const filteredItems = useMemo(() => {
     if (!search.trim()) return currentItems;
-    const q = search.toLowerCase();
-    return currentItems.filter(item => item.name.toLowerCase().includes(q));
+    const fuse = new Fuse(currentItems, {
+      keys: ['name', 'path'],
+      threshold: 0.3,
+      ignoreLocation: true
+    });
+    return fuse.search(search).map(r => r.item);
   }, [currentItems, search]);
 
   const handleUploadClick = useCallback(() => {
@@ -240,16 +245,18 @@ export const EffectsMediaPanel = ({ onClose }: EffectsMediaPanelProps) => {
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 text-slate-500 gap-4">
-              <span className="text-5xl">{activeTab === 'image' ? '🖼️' : '🎥'}</span>
+              <span className="text-5xl">{search ? '🔍' : (activeTab === 'image' ? '🖼️' : '🎥')}</span>
               <p className="text-lg font-medium">
-                {search ? 'No matches' : `No ${activeTab === 'image' ? 'images' : 'videos'} in bucket`}
+                {search ? `No matches found for "${search}"` : `No ${activeTab === 'image' ? 'images' : 'videos'} in bucket`}
               </p>
-              <button
-                onClick={handleUploadClick}
-                className="px-4 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded-lg text-sm font-medium"
-              >
-                Upload {activeTab === 'image' ? 'an image' : 'a video'}
-              </button>
+              {!search && (
+                <button
+                  onClick={handleUploadClick}
+                  className="px-4 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded-lg text-sm font-medium"
+                >
+                  Upload {activeTab === 'image' ? 'an image' : 'a video'}
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
