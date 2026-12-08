@@ -14,6 +14,8 @@ export interface MockNote {
   name: string;
   content: string;
   updated_at: string;
+  /** Display title as sent by the client on write. */
+  title?: string;
 }
 
 export class MockBackend {
@@ -21,6 +23,11 @@ export class MockBackend {
   readonly webhooks: unknown[] = [];
   /** Set to a status code to make every notes API call fail with it. */
   failWith: number | null = null;
+  /**
+   * Whether the mock server returns the `title` it was sent on list and read.
+   * Off by default: that is the server contract the app must also work against.
+   */
+  storesTitles = false;
   /** Fails only matching requests: return a status code, or null to serve normally. */
   failRequest: ((method: string, path: string) => number | null) | null = null;
 
@@ -62,7 +69,11 @@ async function installNotesRoutes(page: Page, backend: MockBackend) {
     if (path === '/api/notes/list') {
       return json(
         route,
-        [...backend.notes.values()].map((n) => ({ name: n.name, updated_at: n.updated_at })),
+        [...backend.notes.values()].map((n) => ({
+          name: n.name,
+          updated_at: n.updated_at,
+          ...(backend.storesTitles && n.title ? { title: n.title } : {}),
+        })),
       );
     }
 
@@ -70,17 +81,19 @@ async function installNotesRoutes(page: Page, backend: MockBackend) {
     if (read) {
       const note = backend.notes.get(read[1]);
       if (!note) return json(route, { error: 'not found' }, 404);
-      return json(route, note);
+      const { title, ...rest } = note;
+      return json(route, backend.storesTitles && title ? note : rest);
     }
 
     const write = path.match(/^\/api\/notes\/write\/(.+)$/);
     if (write) {
       const name = write[1];
-      const body = request.postDataJSON() as { content?: string } | null;
+      const body = request.postDataJSON() as { content?: string; title?: string } | null;
       const note: MockNote = {
         name,
         content: body?.content ?? '',
         updated_at: new Date().toISOString(),
+        ...(body?.title ? { title: body.title } : {}),
       };
       backend.notes.set(name, note);
       return json(route, note);

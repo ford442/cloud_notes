@@ -76,11 +76,16 @@ export const notesRest = {
     return res.json();
   },
 
-  async write(name: string, content: string): Promise<RemoteWriteResult> {
+  /**
+   * `title` is the display title, kept apart from `name` (the object name /
+   * id). It is sent along so a server that stores it can return it on list and
+   * read; the client falls back to its cached title when the server does not.
+   */
+  async write(name: string, content: string, title?: string): Promise<RemoteWriteResult> {
     const res = await fetchWithRetry(notesUrl(`write/${encodeURIComponent(name)}`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(title ? { content, title } : { content }),
     });
     if (!res.ok) throw await failure(res, `Failed to write note "${name}"`);
     return res.json();
@@ -103,14 +108,14 @@ export const notesRest = {
 export async function remoteCreate(note: Note): Promise<string> {
   stampEdit(note);
   const name = slugify(note.title);
-  const data = await notesRest.write(name, note.content);
+  const data = await notesRest.write(name, note.content, note.title);
   return data?.name || name;
 }
 
 /** Overwrites an existing note. `id` is the object name, used verbatim. */
 export async function remoteUpdate(id: string, note: Note): Promise<void> {
   stampEdit(note);
-  await notesRest.write(id, note.content);
+  await notesRest.write(id, note.content, note.title);
 }
 
 /** Deletes a note. A 404 means it is already gone, which is what we wanted. */

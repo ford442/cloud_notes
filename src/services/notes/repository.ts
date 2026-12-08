@@ -15,6 +15,7 @@ import {
   saveToHistory,
   setCachedList,
   setCachedNote,
+  upsertListEntry,
 } from './cache';
 import { createPackedDescription } from '../../utils/metadata';
 import { decodeRemoteContent, notesRest, remoteCreate, remoteDelete, remoteUpdate } from './network';
@@ -50,7 +51,8 @@ export async function getNoteContent(requestedId: string): Promise<Note> {
 
     const note: Note = {
       id,
-      title: data.name || id,
+      // Server title, else the one this client saved, else the object name.
+      title: data.title || (await getCachedNote(id))?.title || data.name || id,
       content: content ?? data.content ?? '',
       subject: 'General',
       section: 'Inbox',
@@ -83,6 +85,9 @@ export async function createNote(note: Note, author = 'User'): Promise<{ success
     // Queued ops for this object name are superseded by this write.
     await clearOpsFor(id).catch(console.warn);
     setCachedNote(id, note).catch(console.warn);
+    // Keep the display title in the cached list: the server's list only knows
+    // the slug. Awaited so a reload right after saving still finds it.
+    await upsertListEntry(noteToMeta(id, note, author, new Date().toISOString())).catch(console.warn);
     saveToHistory(id, note, author);
     indexBacklinks(id, note);
     notifyChanges([{ type: 'create', noteId: id, note, author }]);
@@ -123,6 +128,7 @@ export async function updateNote(
   if (online && !behindQueue) {
     try {
       await remoteUpdate(id, note);
+      await patchListEntry(id, { name: note.title, description: createPackedDescription(note) }).catch(console.warn);
       notifyChanges([{ type: 'update', noteId: id, note, author }]);
       return { success: true, id };
     } catch (e) {

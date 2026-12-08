@@ -138,7 +138,7 @@ export async function syncWithVps(onProgress?: (message: string) => void): Promi
           const remote = await notesRest.read(name);
           const updatedNote: Note = {
             id: name,
-            title: name,
+            title: remote.title || localNote?.title || name,
             content: remote.content,
             subject: localNote?.subject || 'General',
             section: localNote?.section || 'Inbox',
@@ -153,29 +153,28 @@ export async function syncWithVps(onProgress?: (message: string) => void): Promi
           }
           await resolveAndSaveNote(updatedNote, new Date(lastSync).toISOString());
 
-          const meta: CloudItemMeta = {
-            ...noteToMeta(name, updatedNote, localNote?.subject || 'User', remote.updated_at),
+          const meta: CloudItemMeta = noteToMeta(
             name,
-          };
+            updatedNote,
+            localNote?.subject || 'User',
+            remote.updated_at,
+          );
           await upsertListEntry(meta);
           result.pulled++;
         } else if (action === 'PUSH' && localNote) {
           onProgress?.(`Pushing "${name}"...`);
-          await notesRest.write(name, localNote.content);
+          await notesRest.write(name, localNote.content, localNote.title);
 
           const pushedAt = Date.now();
           const synced: Note = { ...localNote, lastSyncedAt: pushedAt };
           await setCachedNote(name, synced);
 
-          const meta: CloudItemMeta = {
-            ...noteToMeta(
-              name,
-              synced,
-              synced.subject || 'User',
-              synced.updatedAt || new Date(pushedAt).toISOString(),
-            ),
+          const meta: CloudItemMeta = noteToMeta(
             name,
-          };
+            synced,
+            synced.subject || 'User',
+            synced.updatedAt || new Date(pushedAt).toISOString(),
+          );
           await upsertListEntry(meta);
           result.pushed++;
         }

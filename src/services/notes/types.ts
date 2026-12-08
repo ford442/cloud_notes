@@ -46,6 +46,8 @@ export interface PendingOp {
 /** Shape of a row from `GET /api/notes/list`. */
 export interface RemoteNoteMeta {
   name: string;
+  /** Display title, when the server stores one. Otherwise `name` (the slug) is all there is. */
+  title?: string;
   updated_at: string;
   size: number;
 }
@@ -53,6 +55,8 @@ export interface RemoteNoteMeta {
 /** Shape of `GET /api/notes/read/:name`. */
 export interface RemoteNoteContent {
   name: string;
+  /** Display title, when the server stores one. */
+  title?: string;
   content: string;
   updated_at: string;
 }
