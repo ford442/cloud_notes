@@ -2,6 +2,7 @@ import type { CommandItem } from '../components/editor/slash-command';
 import type { ActionItem } from '../components/CommandPalette';
 import type { Note, CloudItemMeta } from './api';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
+import type { EditorMode } from '../app/AppTypes';
 
 export interface DialogRequest {
   type: 'alert' | 'confirm' | 'prompt';
@@ -22,7 +23,7 @@ export interface PluginContext {
   deleteNote: (id: string) => Promise<void>;
   navigateTo: (id: string) => void;
   getCanvasAPI: () => ExcalidrawImperativeAPI | null;
-  setMode: (mode: string) => void;
+  setMode: (mode: EditorMode) => void;
   setFocusMode: (enabled: boolean) => void;
   alert: (message: string) => Promise<void>;
   confirm: (message: string) => Promise<boolean>;
@@ -33,10 +34,25 @@ export interface Plugin {
   id: string;
   name: string;
   init: (context: PluginContext) => void;
+  /**
+   * Called by `PluginRegistry.unregister`, before the registry drops the plugin's commands,
+   * command providers and palette actions. Use it to release anything `init` set up outside
+   * the registry (timers, listeners).
+   */
+  destroy?: (context: PluginContext) => void;
+}
+
+/** What one plugin has registered, so `unregister` can drop exactly that. */
+interface PluginRegistrations {
+  context: PluginContext;
+  commandKeys: Set<string>;
+  providers: Set<() => CommandItem[]>;
+  actionIds: Set<string>;
 }
 
 class PluginRegistryService {
   private plugins: Map<string, Plugin> = new Map();
+  private registrations: Map<string, PluginRegistrations> = new Map();
   private commands: Map<string, CommandItem> = new Map();
   private commandProviders: (() => CommandItem[])[] = [];
   private actions: Map<string, ActionItem> = new Map();
@@ -48,7 +64,7 @@ class PluginRegistryService {
   public noteCreator: (note: Partial<Note>) => Promise<void> | void = () => {};
   private noteDeleter: (id: string) => Promise<void> = async () => {};
   private navigator: (id: string) => void = () => {};
-  private modeSetter: (mode: string) => void = () => {};
+  private modeSetter: (mode: EditorMode) => void = () => {};
   private focusModeSetter: (enabled: boolean) => void = () => {};
   private canvasAPI: ExcalidrawImperativeAPI | null = null;
   private dialogHandler: DialogHandler = async () => null;
@@ -95,7 +111,7 @@ class PluginRegistryService {
     this.navigator = navigator;
   }
 
-  setModeSetter(setter: (mode: string) => void) {
+  setModeSetter(setter: (mode: EditorMode) => void) {
     this.modeSetter = setter;
   }
 
@@ -124,7 +140,39 @@ class PluginRegistryService {
     this.initPlugin(plugin);
   }
 
+  /**
+   * Removes a plugin: runs its `destroy` hook, then drops every command, command provider and
+   * palette action it registered. Returns false if the id was not registered.
+   */
+  unregister(id: string): boolean {
+    const plugin = this.plugins.get(id);
+    if (!plugin) return false;
+    const owned = this.registrations.get(id);
+
+    if (plugin.destroy && owned) {
+      try {
+        plugin.destroy(owned.context);
+      } catch (e) {
+        console.error(`Plugin ${id} failed to destroy cleanly:`, e);
+      }
+    }
+
+    if (owned) {
+      owned.commandKeys.forEach(key => this.commands.delete(key));
+      owned.actionIds.forEach(actionId => this.actions.delete(actionId));
+      this.commandProviders = this.commandProviders.filter(p => !owned.providers.has(p));
+    }
+    this.registrations.delete(id);
+    this.plugins.delete(id);
+    return true;
+  }
+
   private initPlugin(plugin: Plugin) {
+    const owned = {
+      commandKeys: new Set<string>(),
+      providers: new Set<() => CommandItem[]>(),
+      actionIds: new Set<string>(),
+    };
     const context: PluginContext = {
       registerCommand: (cmd) => {
         const commandKey = `${plugin.id}:${cmd.section ?? 'general'}:${cmd.title}`;
@@ -133,9 +181,11 @@ class PluginRegistryService {
           return;
         }
         this.commands.set(commandKey, cmd);
+        owned.commandKeys.add(commandKey);
       },
       registerCommandProvider: (provider) => {
         this.commandProviders.push(provider);
+        owned.providers.add(provider);
       },
       registerAction: (action) => {
         if (this.actions.has(action.id)) {
@@ -143,6 +193,7 @@ class PluginRegistryService {
           return;
         }
         this.actions.set(action.id, action);
+        owned.actionIds.add(action.id);
       },
       getCurrentNote: () => this.noteGetter(),
       getAllNotes: () => this.allNotesGetter(),
@@ -157,6 +208,8 @@ class PluginRegistryService {
       confirm: (msg) => this.confirm(msg),
       prompt: (msg, def) => this.prompt(msg, def)
     };
+
+    this.registrations.set(plugin.id, { context, ...owned });
 
     try {
       plugin.init(context);

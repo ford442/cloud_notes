@@ -42,6 +42,8 @@ export const LibraryBrowser = ({ onClose }: { onClose: () => void }) => {
     return () => {
       clearTimeout(handler);
     };
+    // Intentionally keyed on the filter inputs only; fetchItems is re-created every render and reads them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, searchQuery, tags, minRating]);
 
   const handleSync = async () => {

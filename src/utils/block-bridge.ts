@@ -1,3 +1,5 @@
+// Currently unused: no production code imports this. Kept as the legacy-markdown <-> block adapter that
+// the block-graph work (#231) is expected to wire in; delete it if that work lands without it.
 import type { Block } from '../types/blocks';
 
 /**
