@@ -14,7 +14,7 @@ Every note is a named object behind the REST API, and **that API is the only wri
 |---|---|---|
 | `GET` | `/api/notes/list` | the notes list (`[{ name, updated_at, size }]`) |
 | `GET` | `/api/notes/read/:name` | note content |
-| `POST` | `/api/notes/write/:name` — body `{ content }` | create and update |
+| `POST` | `/api/notes/write/:name` — body `{ content, title }` | create and update |
 | `DELETE` | `/api/notes/delete/:name` | delete (a `404` counts as already deleted) |
 
 A write has happened when, and only when, the REST call succeeded. Every read, list and
@@ -53,6 +53,16 @@ could not reach the server. When the queued create replays, `adoptRealId` in
 The content, list entry, history, embedding, backlinks and any still-queued ops all move,
 the mapping is recorded (`CACHE_KEYS.ID_REMAP`), and a `note-id-remapped` window event
 lets the UI follow. A stale temp id resolves through that mapping.
+
+### Display title vs. id
+
+The id (object name) is a slug of the title the note was created with, so it is not the
+title. The title is kept apart from it: every write also sends `title`, and the title shown
+in the list and editor resolves in this order: the `title` the server returns on
+`/api/notes/list` / `/api/notes/read/:name`, then the title cached locally when the note was
+saved, then the object name. A server that ignores `title` still works, but titles then only
+survive on the device that saved them; storing `title` server-side is what makes them
+survive across devices.
 
 Conflict copies made by `syncWithVps` are named `<name>-conflict-<timestamp>`, a valid
 object name of their own.

@@ -31,11 +31,16 @@ export async function loadNotesList(updateCache = true): Promise<NotesListResult
     return { notes: cached, protectedCount: 0, synced: false };
   }
 
+  // The object name is a slug of the title the note was created with. The
+  // display title is the server's, if it stores one; else the one this client
+  // cached when the note was saved; the slug is only the last resort.
+  const cachedTitles = new Map(cached.map(m => [m.id, m.name]));
+
   const byId = new Map<string, CloudItemMeta>();
   for (const n of remote) {
     byId.set(n.name, {
       id: n.name,
-      name: n.name,
+      name: n.title || cachedTitles.get(n.name) || n.name,
       author: 'User',
       date: n.updated_at,
       type: 'note',

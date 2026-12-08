@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect, toast, sidebarNotes } from './fixtures';
 
 /**
@@ -120,7 +121,8 @@ test('note content round-trips through AES-GCM encryption', async ({ app, backen
   });
 
   await app.reload();
-  await app.getByText('encrypted-note').first().click();
+  // Listed under the title it was saved with; the slug is only its object name.
+  await app.getByText('Encrypted Note').first().click();
   await app.getByRole('button', { name: 'Simple', exact: true }).click();
   await expect(app.getByPlaceholder('Start writing your note in Markdown...')).toHaveValue(
     new RegExp(secret),
@@ -186,13 +188,14 @@ test('a note created offline syncs under its real name without duplicating', asy
   await expect
     .poll(() => backend.notes.get('offline-draft')?.content ?? null, { timeout: 20_000 })
     .toContain('Written offline.');
-  await expect(sidebarNotes(app, /^offline-draft$/)).toHaveCount(1);
+  // The note is listed once, under the title the user typed (not its slug).
+  await expect(sidebarNotes(app, 'Offline Draft')).toHaveCount(1);
   await expect(sidebarNotes(app, /offline.draft/i)).toHaveCount(1);
   expect([...backend.notes.keys()].filter(k => k.startsWith('offline-'))).toEqual(['offline-draft']);
 
   // A full reload rebuilds the list from cache + server: still exactly one.
   await app.reload();
-  await expect(sidebarNotes(app, /^offline-draft$/)).toHaveCount(1);
+  await expect(sidebarNotes(app, 'Offline Draft')).toHaveCount(1);
   await expect(sidebarNotes(app, /offline.draft/i)).toHaveCount(1);
 });
 
@@ -210,6 +213,41 @@ test('saving a note writes to its exact object name', async ({ app, backend }) =
 
   await expect.poll(() => backend.notes.get('My_Note')?.content, { timeout: 15_000 }).toBe('after');
   expect(backend.notes.has('my-note')).toBe(false);
+});
+
+async function saveNoteTitled(app: Page, title: string) {
+  await app.getByRole('button', { name: '+ New' }).click();
+  await app.getByPlaceholder('Note Title...').fill(title);
+  await app.getByRole('button', { name: 'Simple' }).click();
+  await app.getByPlaceholder('Start writing your note in Markdown...').fill('Body.');
+  await app.getByRole('button', { name: 'Save Note' }).click();
+}
+
+test('the display title survives a reload when the server only stores the slug', async ({ app, backend }) => {
+  await saveNoteTitled(app, 'Tester Bot test');
+  await expect.poll(() => [...backend.notes.keys()], { timeout: 15_000 }).toContain('tester-bot-test');
+  await expect(toast(app, /created successfully/i).first()).toBeVisible();
+  // The title is kept apart from the object name and sent along with the write.
+  expect(backend.notes.get('tester-bot-test')?.title).toBe('Tester Bot test');
+
+  await app.reload();
+  await expect(sidebarNotes(app, 'Tester Bot test')).toHaveCount(1);
+  await expect(sidebarNotes(app, 'tester-bot-test')).toHaveCount(0);
+});
+
+test('the display title comes back from a server that stores it', async ({ app, backend }) => {
+  backend.storesTitles = true;
+  backend.seed({
+    name: 'tester-bot-test',
+    title: 'Tester Bot test',
+    content: 'stored elsewhere',
+    updated_at: '2026-01-01T00:00:00.000Z',
+  });
+  await app.reload();
+  await expect(sidebarNotes(app, 'Tester Bot test')).toHaveCount(1);
+
+  await sidebarNotes(app, 'Tester Bot test').first().click();
+  await expect(app.getByPlaceholder('Note Title...')).toHaveValue('Tester Bot test');
 });
 
 test('a queued delete is not resurrected by Sync with VPS', async ({ app, backend }) => {
