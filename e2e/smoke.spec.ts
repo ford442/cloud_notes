@@ -129,6 +129,90 @@ test('note content round-trips through AES-GCM encryption', async ({ app, backen
   );
 });
 
+/** Runs a command palette action by its title. */
+async function runPaletteAction(app: Page, title: string) {
+  await app.locator('body').click();
+  await app.keyboard.press('ControlOrMeta+k');
+  const input = app.getByRole('dialog').getByRole('textbox');
+  await expect(input).toBeFocused();
+  await input.fill(title);
+  await app.getByText(title, { exact: true }).first().click();
+}
+
+/** Answers the plugin's password prompt, then dismisses its result alert. */
+async function answerPrompt(app: Page, value: string) {
+  const prompt = app.getByRole('dialog').filter({ hasText: /password/i }).getByRole('textbox');
+  await expect(prompt).toBeVisible();
+  await prompt.fill(value);
+  await app.keyboard.press('Enter');
+  await app.getByRole('button', { name: 'OK' }).click();
+}
+
+test('palette Encrypt/Decrypt round-trips a note with a per-note password', async ({ app, backend }) => {
+  const secret = 'per-note palette secret';
+  const editor = app.getByPlaceholder('Start writing your note in Markdown...');
+
+  await app.getByRole('button', { name: '+ New' }).click();
+  await app.getByPlaceholder('Note Title...').fill('Palette Locked');
+  await app.getByRole('button', { name: 'Simple', exact: true }).click();
+  await editor.fill(secret);
+  await app.getByRole('button', { name: 'Save Note' }).click();
+  await expect.poll(() => backend.notes.size, { timeout: 20_000 }).toBeGreaterThan(0);
+
+  await runPaletteAction(app, 'Encrypt Note');
+  await answerPrompt(app, 'hunter2');
+  await expect(app.getByTestId('encrypted-screen')).toBeVisible();
+
+  // The server only ever sees the shared envelope, tagged as per-note keyed.
+  await expect
+    .poll(() => [...backend.notes.values()].some((n) => n.content.startsWith('ENC:v1:note:')), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+  for (const n of backend.notes.values()) expect(n.content).not.toContain(secret);
+
+  await runPaletteAction(app, 'Decrypt Note');
+  await answerPrompt(app, 'hunter2');
+  await expect(editor).toHaveValue(new RegExp(secret));
+});
+
+test('a note locked in the legacy ---ENCRYPTED_V1--- format still decrypts', async ({ app, backend }) => {
+  const secret = 'legacy locked payload';
+  const password = 'old-pass';
+
+  // Build the old utils/crypto.ts envelope: base64(salt | iv | ciphertext).
+  const subtle = globalThis.crypto.subtle;
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const material = await subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  );
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(secret)));
+  const blob = Buffer.concat([salt, iv, ct]).toString('base64');
+
+  backend.seed({
+    name: 'legacy-locked',
+    content: `---ENCRYPTED_V1---\n${blob}\n---ENCRYPTED_V1---`,
+    updated_at: new Date().toISOString(),
+  });
+
+  await app.reload();
+  await app.getByText('legacy-locked').first().click();
+  await expect(app.getByTestId('encrypted-screen')).toBeVisible();
+
+  await runPaletteAction(app, 'Decrypt Note');
+  await answerPrompt(app, password);
+  await app.getByRole('button', { name: 'Simple', exact: true }).click();
+  await expect(app.getByPlaceholder('Start writing your note in Markdown...')).toHaveValue(
+    new RegExp(secret),
+  );
+});
+
 test('effects media panel mounts and lists media', async ({ app }) => {
   await app.getByRole('button', { name: /Effects/ }).click();
   await expect(app.getByText(/smoke-sample\.png/).first()).toBeVisible({ timeout: 20_000 });

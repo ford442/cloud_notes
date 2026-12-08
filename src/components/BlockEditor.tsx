@@ -34,6 +34,7 @@ import { AudioExtension } from './editor/AudioExtension'
 import { PromptSectionExtension } from './editor/PromptSectionExtension'
 import { StorageService, API_BASE_URL } from '../services/api'
 import { AIBubbleMenu } from './editor/AIBubbleMenu'
+import { isLockedNote } from '../utils/encryption';
 
 
 interface BlockEditorProps {
@@ -587,7 +588,7 @@ export const BlockEditor = (props: BlockEditorProps) => {
   const { value } = props;
 
   // Early encrypted detection - do this on the raw string
-  const isEncrypted = (value || '').trim().startsWith('---ENCRYPTED_V1---') || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED);
+  const isEncrypted = isLockedNote(value);
 
   if (isEncrypted) {
     return (

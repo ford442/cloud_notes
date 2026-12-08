@@ -13,7 +13,7 @@ Key capabilities:
 - **Plugin architecture** with 14 built-in plugins (AI, canvas, daily notes, flashcards, focus mode, tasks, E2EE, etc.).
 - **Offline-first sync**: IndexedDB caches notes locally; a pending-operations queue replays create/update/delete actions when the network returns.
 - **Client-side AI**: Summarization, auto-tagging, semantic embeddings, text generation, and audio transcription run in a Web Worker using `@xenova/transformers`.
-- **Client-side encryption**: Optional AES-GCM encryption with PBKDF2 key derivation; the key is stored in `localStorage`.
+- **Client-side encryption**: Optional AES-GCM encryption with PBKDF2 key derivation; the vault key is stored in `localStorage` (or `sessionStorage` when "Remember the key" is off), and the palette can lock single notes with their own passphrase. See `docs/encryption.md`.
 - **Graph view**: Visualize note relationships with `react-force-graph-2d`.
 - **Music library management**: FLAC library, playlist, and MOD song views.
 
@@ -96,8 +96,7 @@ cloud-notes/
 │   │   ├── backlinks.ts      # Backlink parsing
 │   │   ├── media.ts          # Image processing (webp conversion)
 │   │   ├── keywords.ts       # Keyword extraction
-│   │   ├── flac.ts           # FLAC metadata helpers
-│   │   └── crypto.ts         # General crypto helpers
+│   │   └── flac.ts           # FLAC metadata helpers
 │   ├── types/                # Additional type declarations
 │   ├── assets/               # Static assets
 │   ├── App.tsx               # Root application component
@@ -266,7 +265,7 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
   SSH key from the environment only, and writes the key to a `mktemp -d` directory that is
   removed on exit. In CI they come from repository secrets. An earlier `deploy.py` with a
   hardcoded SFTP password was deleted — do not reintroduce that pattern.
-- **Client-side encryption**: AES-GCM-256 + PBKDF2 (100k iterations). Key password stored in `localStorage` under `cloud_notes_encryption_key`.
+- **Client-side encryption**: AES-GCM-256 + PBKDF2 (100k iterations). One envelope (`ENC:v1:` vault, `ENC:v1:note:` per-note) in `src/utils/encryption.ts`; see `docs/encryption.md`.
 - **Webhook signatures**: HMAC-SHA-256 via `X-Signature-256` header when `webhook_secret` is set in `localStorage`.
 
 ---
@@ -296,7 +295,8 @@ DEPLOY_HOST=your.host DEPLOY_USER=deploy DEPLOY_PATH=/var/www/notes ./scripts/de
 | `api_url` | Override VPS base URL |
 | `webhook_secret` | HMAC secret for webhooks |
 | `author_name` | Default author name |
-| `cloud_notes_encryption_key` | Auto-generated encryption password |
+| `cloud_notes_encryption_key` | Vault key (auto-generated; in `sessionStorage` instead when session-only) |
+| `cloud_notes_vault_persist` | `0` = vault key is session-only |
 
 ---
 

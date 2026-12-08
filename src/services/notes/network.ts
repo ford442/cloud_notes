@@ -6,7 +6,7 @@
 // webhook.ts and never decides whether a write succeeded.
 
 import { getVpsBaseUrl } from '../baseUrl';
-import { EncryptionService } from '../../utils/encryption';
+import { EncryptionService, isLockedNote } from '../../utils/encryption';
 import { slugify, stampEdit } from './types';
 import type { Note, RemoteNoteContent, RemoteNoteMeta, RemoteWriteResult } from './types';
 
@@ -134,6 +134,8 @@ export async function remoteDelete(id: string): Promise<void> {
  * an encrypted payload cannot be decrypted.
  */
 export async function decodeRemoteContent(content: string): Promise<string | null> {
+  // Per-note envelopes stay locked: only the user's passphrase opens them.
+  if (isLockedNote(content)) return content;
   let encrypted: string | null = null;
   if (content.startsWith('ENC:v1:')) {
     encrypted = content.trim();
@@ -146,7 +148,7 @@ export async function decodeRemoteContent(content: string): Promise<string | nul
   if (!encrypted) return content;
 
   try {
-    return await EncryptionService.decrypt(encrypted);
+    return await EncryptionService.decryptOrThrow(encrypted);
   } catch (e) {
     console.warn('Decryption failed safely:', e);
     return null;
