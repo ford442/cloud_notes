@@ -15,7 +15,7 @@ import { EffectsMediaPlugin } from './plugins/effects-media'
 import { computeStats, formatStatsSummary } from './utils/stats'
 import { getDueFlashcardsCount } from './utils/flashcards'
 
-import type { EditorMode } from './app/AppTypes'
+import { EDITOR_MODES, type EditorMode } from './app/AppTypes'
 import { formatSyncMessage } from './app/AppHelpers'
 import { AppDialogs, type DialogConfig } from './app/AppDialogs'
 import { AppHeader } from './app/AppHeader'
@@ -102,6 +102,8 @@ function App() {
     authorNameRef.current = authorName;
   }, [selectedId, authorName]);
 
+  // Mount-only initial load; refreshList is re-created every render, so listing it would refetch on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { refreshList() }, [])
   useEffect(() => { localStorage.setItem('author_name', authorName) }, [authorName])
 
@@ -144,13 +146,17 @@ function App() {
       }
     });
     PluginRegistry.setModeSetter((mode) => {
-       if (['simple', 'rich', 'graph', 'canvas', 'flashcards', 'tasks', 'named-notes', 'music', 'playlists', 'mod-songs', 'presets', 'textures', 'library-browser', 'effects-media'].includes(mode)) {
-          setEditorMode(mode as any);
+       // Typed callers can't pass a bad mode; keep the guard for plugins that bypass the types.
+       if ((EDITOR_MODES as readonly string[]).includes(mode)) {
+          setEditorMode(mode);
        } else {
          console.warn(`Plugin attempted to set invalid mode: ${mode}`);
        }
     });
     PluginRegistry.setFocusModeSetter(setIsFocusMode);
+    // Mount-only: registers the plugin callbacks once; adding the per-render handlers it captures
+    // (addToast, handleDelete, ...) would re-register them on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Sync Pending Ops on Mount & Online
@@ -165,6 +171,8 @@ function App() {
 
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
+    // Mount-only listener setup; refreshList is re-created every render and only triggers a refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // An offline-created note got its real object name: follow it everywhere

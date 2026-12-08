@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { NodeViewWrapper } from '@tiptap/react'
 import { Excalidraw } from '@excalidraw/excalidraw'
 import "@excalidraw/excalidraw/index.css"
@@ -10,6 +10,8 @@ export const ExcalidrawComponent = (props: any) => {
 
   const [isEditing, setIsEditing] = useState(false);
   const [tempData, setTempData] = useState<any>(null);
+  // Keep a ref to avoid triggering infinite re-renders inside `onChange`
+  const lastStateRef = useRef<any>(null);
 
   const parsedData = useMemo(() => {
       try {
@@ -33,9 +35,6 @@ export const ExcalidrawComponent = (props: any) => {
       setTempData(parsedData);
       setIsEditing(true);
   };
-
-  // Keep a ref to avoid triggering infinite re-renders inside `onChange`
-  const lastStateRef = React.useRef<any>(null);
 
   const handleSave = () => {
       if (lastStateRef.current) {

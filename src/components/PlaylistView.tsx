@@ -29,6 +29,8 @@ export const PlaylistView = ({ onClose }: PlaylistViewProps) => {
       fetchPlaylists();
       fetchSongs();
     }
+    // Intentionally keyed on the API URL only; the fetchers are re-created every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flacApiUrl]);
 
   const fetchPlaylists = async () => {

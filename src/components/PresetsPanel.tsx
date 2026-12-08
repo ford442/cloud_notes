@@ -51,7 +51,7 @@ export const PresetsPanel = ({ onClose }: PresetsPanelProps) => {
     } finally {
       setDirsLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   useEffect(() => {
     fetchDirs();
@@ -73,7 +73,7 @@ export const PresetsPanel = ({ onClose }: PresetsPanelProps) => {
     } finally {
       setFilesLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   const handleCloseViewer = useCallback(() => {
     setViewingFile(null);
@@ -95,7 +95,7 @@ export const PresetsPanel = ({ onClose }: PresetsPanelProps) => {
     } finally {
       setFileLoading(false);
     }
-  }, [selectedDir]);
+  }, [selectedDir, addToast]);
 
   return (
     <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 overflow-hidden">

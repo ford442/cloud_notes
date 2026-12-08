@@ -141,17 +141,17 @@ async function installGcsRoutes(page: Page) {
 
 export const test = base.extend<{ backend: MockBackend; app: Page }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright fixture signature
-  backend: async ({}, use) => {
-    await use(new MockBackend());
+  backend: async ({}, provide) => {
+    await provide(new MockBackend());
   },
 
   // `app` is a page with the backend mocked and the app loaded and settled.
-  app: async ({ page, backend }, use) => {
+  app: async ({ page, backend }, provide) => {
     await installNotesRoutes(page, backend);
     await installGcsRoutes(page);
     await page.goto('/');
     await expect(page.getByPlaceholder('Search notes...')).toBeVisible();
-    await use(page);
+    await provide(page);
   },
 });
 

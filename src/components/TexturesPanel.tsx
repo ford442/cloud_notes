@@ -49,7 +49,7 @@ export const TexturesPanel = ({ onClose }: TexturesPanelProps) => {
     } finally {
       setDirsLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   useEffect(() => {
     fetchDirs();
@@ -68,7 +68,7 @@ export const TexturesPanel = ({ onClose }: TexturesPanelProps) => {
     } finally {
       setFilesLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   const handleSelectDir = useCallback((name: TextureDirName) => {
     setSelectedDir(name);
@@ -86,7 +86,7 @@ export const TexturesPanel = ({ onClose }: TexturesPanelProps) => {
     } else {
       addToast(`Failed to delete ${filename}`, 'error');
     }
-  }, [selectedDir]);
+  }, [selectedDir, addToast]);
 
   const handleUploadClick = useCallback(() => {
     fileInputRef.current?.click();
@@ -104,7 +104,7 @@ export const TexturesPanel = ({ onClose }: TexturesPanelProps) => {
     } else {
       addToast(`Failed to upload ${file.name}`, 'error');
     }
-  }, [selectedDir, fetchFiles]);
+  }, [selectedDir, fetchFiles, addToast]);
 
   return (
     <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 overflow-hidden">
