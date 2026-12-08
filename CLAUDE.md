@@ -54,13 +54,14 @@ npx eslint src/components/MyComponent.tsx
 
 5. **Utils** — Shared utilities:
    - `db.ts` — IndexedDB wrapper with note storage/retrieval
-   - `encryption.ts` — AES-GCM encryption/decryption with PBKDF2
+   - `encryption.ts` — the only AES-GCM/PBKDF2 implementation: one `ENC:v1:` envelope, vault
+     (Settings key) and per-note (palette passphrase) keying; still reads legacy
+     `---ENCRYPTED_V1---` notes. See `docs/encryption.md`.
    - `serialization.ts` — Markdown ↔ HTML conversion (Turndown + marked)
    - `metadata.ts` — Pack/unpack note metadata into description strings
    - `backlinks.ts` — Wiki-link parsing and backlink resolution
    - `media.ts` — Image processing (WebP conversion)
    - `keywords.ts` — Keyword extraction
-   - `crypto.ts` — General crypto helpers
 
 ### Key Patterns
 
@@ -100,9 +101,10 @@ There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e
 - On a fresh machine, install the browser once with
   `npx playwright install --with-deps chromium`. CI already does this in
   `.github/workflows/ci.yml`.
-- `e2e/smoke.spec.ts` — 13 smokes: app shell + rich editor mount, note list from the VPS,
+- `e2e/smoke.spec.ts` — 17 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
-  toast, AES-GCM encrypt/decrypt round trip, effects media panel, RAG chat (`Cmd/Ctrl+J`),
+  toast, AES-GCM encrypt/decrypt round trip, palette per-note Encrypt/Decrypt, legacy
+  `---ENCRYPTED_V1---` note decrypt, effects media panel, RAG chat (`Cmd/Ctrl+J`),
   graph view, offline create → reconnect without duplicates, writes to the exact object
   name, and a queued delete surviving Sync with VPS.
 - `e2e/fixtures.ts` — mocks the VPS notes host and the Google Cloud Storage JSON API so the

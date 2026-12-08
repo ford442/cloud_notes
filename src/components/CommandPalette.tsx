@@ -6,6 +6,7 @@ import type { CloudItemMeta, Note } from '../services/api';
 import { SemanticService } from '../services/semantic';
 import { PluginRegistry } from '../services/plugin';
 import { db, STORE_NOTES_CONTENT } from '../utils/db';
+import { isLockedNote } from '../utils/encryption';
 
 export interface ActionItem {
   id: string;
@@ -178,8 +179,8 @@ export const CommandPalette = ({ isOpen, onClose, notes, actions, onNavigate, on
     // Actions come first, then notes
     // Ensure Decrypt Note is always available if any note is selected
     let finalActions = [...defaultActions, ...actions, ...noteItems];
-    const currentNote = typeof window !== 'undefined' ? ((window as any).__DEBUG_GET_CURRENT_NOTE ? (window as any).__DEBUG_GET_CURRENT_NOTE() : PluginRegistry.getCurrentNote()) : null;
-    if ((currentNote && currentNote.content && currentNote.content.trim().startsWith('---ENCRYPTED_V1---')) || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED)) {
+    const currentNote = PluginRegistry.getCurrentNote();
+    if (currentNote && isLockedNote(currentNote.content)) {
         const decryptAction = actions.find(a => a.id === 'decrypt-note');
         if (decryptAction) {
             finalActions = [decryptAction, ...finalActions.filter(a => a.id !== 'decrypt-note')];

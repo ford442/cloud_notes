@@ -1,6 +1,11 @@
 import type { Plugin } from '../services/plugin';
-import { encryptText, decryptText } from '../utils/crypto';
+import { EncryptionService, detectEnvelope, isLockedNote } from '../utils/encryption';
 
+/**
+ * Per-note passphrase encryption. Uses the same EncryptionService and envelope
+ * as the storage path (`ENC:v1:note:...`); notes locked by the old
+ * `---ENCRYPTED_V1---` format still open, and can be upgraded in place.
+ */
 export const E2EPlugin: Plugin = {
   id: 'e2ee',
   name: 'End-to-End Encryption',
@@ -16,8 +21,7 @@ export const E2EPlugin: Plugin = {
           ctx.alert('No content to encrypt.');
           return;
         }
-
-        if ((note.content || '').trim().startsWith('---ENCRYPTED_V1---')) {
+        if (isLockedNote(note.content)) {
           ctx.alert('This note is already encrypted.');
           return;
         }
@@ -26,14 +30,8 @@ export const E2EPlugin: Plugin = {
         if (!password) return;
 
         try {
-          const encryptedBase64 = await encryptText(note.content, password);
-          const newContent = `---ENCRYPTED_V1---\n${encryptedBase64}\n---ENCRYPTED_V1---`;
-          ctx.updateNote({ content: newContent });
-          // Dispatch event to allow ui update
-          setTimeout(() => window.dispatchEvent(new Event('note-encrypted')), 50);
-          (window as any).__E2E_NOTE_IS_ENCRYPTED = true;
-          setTimeout(() => { const el = document.querySelector('.ProseMirror'); if (el) { (el as HTMLElement).blur() } }, 100);
-          setTimeout(() => window.dispatchEvent(new Event('note-encrypted')), 50);
+          const locked = await EncryptionService.encryptNote(note.content, password);
+          await ctx.updateNote({ content: locked });
           ctx.alert('Note encrypted successfully. Do not forget your password!');
         } catch (error: any) {
           ctx.alert(`Encryption failed: ${error.message}`);
@@ -49,13 +47,10 @@ export const E2EPlugin: Plugin = {
       perform: async () => {
         const note = ctx.getCurrentNote();
         if (!note || !note.content) {
-          if (!(typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED)) {
-              ctx.alert('No content to decrypt.');
-              return;
-          }
+          ctx.alert('No content to decrypt.');
+          return;
         }
-
-        if ((note && !(note.content || '').trim().startsWith('---ENCRYPTED_V1---')) && !(typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED)) {
+        if (!isLockedNote(note.content)) {
           ctx.alert('This note is not encrypted.');
           return;
         }
@@ -63,27 +58,44 @@ export const E2EPlugin: Plugin = {
         const password = await ctx.prompt('Enter your password to decrypt this note:');
         if (!password) return;
 
+        let plaintext: string;
         try {
-          // Extract the Base64 payload
-          const contentStr = note ? note.content : ((typeof window !== 'undefined' && (window as any).__DEBUG_GET_CURRENT_NOTE) ? (window as any).__DEBUG_GET_CURRENT_NOTE()?.content || '' : '');
-          const cleanContent = contentStr.replace(/\\/g, '');
-          const match = cleanContent.match(/---ENCRYPTED_V1---\s*([\s\S]*?)\s*---ENCRYPTED_V1---/) || cleanContent.match(/---ENCRYPTED_V1---\s*([\s\S]*?)\s*(?:---|<\/h2>|<\/|\n\n|$)/);
-          if (match && match[1]) {
-            const encryptedBase64 = match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, '');
-            const originalText = await decryptText(encryptedBase64, password);
-            ctx.updateNote({ content: originalText });
-            // Dispatch event to allow ui update
-            setTimeout(() => window.dispatchEvent(new Event('note-decrypted')), 50);
-          (window as any).__E2E_NOTE_IS_ENCRYPTED = false;
-            setTimeout(() => { const el = document.querySelector('.ProseMirror'); if (el) { (el as HTMLElement).focus() } }, 100);
-            setTimeout(() => window.dispatchEvent(new Event('note-decrypted')), 50);
-            ctx.alert('Note decrypted successfully.');
-          } else {
-             ctx.alert('Invalid encrypted note format: ' + contentStr);
-          }
-        } catch (error: any) {
-          ctx.alert(`Decryption failed: Incorrect password or corrupted data: ${error.message}`);
+          plaintext = await EncryptionService.decryptNote(note.content, password);
+        } catch {
+          ctx.alert('Decryption failed: incorrect password or corrupted data.');
+          return;
         }
+        await ctx.updateNote({ content: plaintext });
+        ctx.alert('Note decrypted successfully.');
+      }
+    });
+
+    ctx.registerAction({
+      id: 'upgrade-note-encryption',
+      title: 'Upgrade Note Encryption Format',
+      section: 'Security',
+      icon: <span className="text-lg">🔐</span>,
+      perform: async () => {
+        const note = ctx.getCurrentNote();
+        if (!note || detectEnvelope(note.content) !== 'legacy-note') {
+          ctx.alert('This note is not in the old encryption format.');
+          return;
+        }
+
+        const password = await ctx.prompt(
+          'This note uses the old encryption format. Enter its password to re-encrypt it in the current format:'
+        );
+        if (!password) return;
+
+        let plaintext: string;
+        try {
+          plaintext = await EncryptionService.decryptNote(note.content, password);
+        } catch {
+          ctx.alert('Decryption failed: incorrect password or corrupted data.');
+          return;
+        }
+        await ctx.updateNote({ content: await EncryptionService.encryptNote(plaintext, password) });
+        ctx.alert('Note re-encrypted in the current format. Its password is unchanged.');
       }
     });
   }

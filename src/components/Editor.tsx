@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { isLockedNote } from '../utils/encryption';
 
 interface EditorProps {
   value: string;
@@ -31,7 +32,7 @@ export const Editor = ({ value, onChange }: EditorProps) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Early encrypted detection - do this on the raw string
-  const isEncrypted = (value || '').trim().startsWith('---ENCRYPTED_V1---') || (typeof window !== 'undefined' && (window as any).__E2E_NOTE_IS_ENCRYPTED);
+  const isEncrypted = isLockedNote(value);
 
   const filteredCommands = COMMANDS.filter(cmd => cmd.label.toLowerCase().includes(slashQuery.toLowerCase()));
 

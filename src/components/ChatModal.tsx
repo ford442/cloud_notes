@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { SemanticService } from '../services/semantic';
 import { AIService } from '../services/ai';
 import { db, STORE_NOTES_CONTENT } from '../utils/db';
-import { EncryptionService } from '../utils/encryption';
+import { EncryptionService, isLockedNote } from '../utils/encryption';
 import type { Note } from '../services/api';
 
 interface ChatModalProps {
@@ -81,7 +81,8 @@ export const ChatModal = ({ isOpen, onClose, onNavigate }: ChatModalProps) => {
       // 2. Fetch & Decrypt Context
       for (const m of matches) {
         const note = await db.get<Note>(STORE_NOTES_CONTENT, m.id);
-        if (note) {
+        // Passphrase-locked notes are ciphertext to us: never feed them to the model.
+        if (note && !isLockedNote(note.content)) {
           const decrypted = await EncryptionService.decrypt(note.content);
           contextParts.push(`--- Note: ${note.title || 'Untitled'} ---
 ${decrypted}`);

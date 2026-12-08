@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { EncryptionService } from '../utils/encryption';
+import { EncryptionService, DECRYPTION_FAILED, isLockedNote } from '../utils/encryption';
 import { useToast } from './Toast';
 import { PluginRegistry } from '../services/plugin';
 
@@ -31,6 +31,8 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
   const [showKey, setShowKey] = useState(false);
   const [showNewKey, setShowNewKey] = useState(false);
   const [isRotating, setIsRotating] = useState(false);
+  const [keyPersisted, setKeyPersisted] = useState(true);
+  const [vaultLocked, setVaultLocked] = useState(false);
   const [rotationProgress, setRotationProgress] = useState<number | null>(null);
 
   const [isReindexing, setIsReindexing] = useState(false);
@@ -45,7 +47,10 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
   useEffect(() => {
     if (isOpen) {
       setReadwiseToken(localStorage.getItem('readwise_token') || '');
-      setEncryptionKey(EncryptionService.getOrInitPassword());
+      const unlocked = EncryptionService.isVaultUnlocked();
+      setVaultLocked(!unlocked);
+      setKeyPersisted(EncryptionService.isKeyPersisted());
+      setEncryptionKey(unlocked ? EncryptionService.getOrInitPassword() : '');
       setShowKey(false);
       setApiUrl(localStorage.getItem('api_url') || 'https://storage.noahcohn.com');
       setFlacApiUrl(normalizeFlacApiUrl(localStorage.getItem('flac_api_url') || ''));
@@ -77,6 +82,36 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
     setFlacApiUrl(storageUrl);
     localStorage.setItem('flac_api_url', storageUrl);
     addToast('FLAC API URL set to match Storage API', 'success');
+  };
+
+  const handleTogglePersist = (persist: boolean) => {
+    EncryptionService.setKeyPersisted(persist);
+    setKeyPersisted(persist);
+    addToast(
+      persist
+        ? 'Encryption key will be remembered on this device.'
+        : 'Encryption key is kept for this tab only. You will need to re-enter it next time.',
+      'success'
+    );
+  };
+
+  const handleUnlock = async () => {
+    const key = encryptionKey.trim();
+    if (!key) return addToast('Enter your encryption key', 'error');
+    try {
+      const notesMeta = await vpsStorageAPI.listNotes();
+      if (notesMeta.length > 0) {
+        const sample = await vpsStorageAPI.readNote(notesMeta[0].name);
+        if (!(await EncryptionService.verifyPassword(key, sample.content))) {
+          return addToast('That key does not decrypt your notes.', 'error');
+        }
+      }
+    } catch (e) {
+      console.warn('[Vault] Could not verify key against the server; unlocking anyway.', e);
+    }
+    EncryptionService.unlockVault(key);
+    setVaultLocked(false);
+    addToast('Vault unlocked for this tab.', 'success');
   };
 
   const handleRotateKey = async () => {
@@ -122,11 +157,13 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
           await Promise.all(batch.map(async (meta) => {
               try {
                   const note = await vpsStorageAPI.readNote(meta.name);
+                  // Passphrase-locked notes do not depend on the vault key.
+                  if (isLockedNote(note.content)) return;
                   // Decrypt with OLD key
                   const decryptedContent = await EncryptionService.decrypt(note.content, encryptionKey);
 
                   // If it failed to decrypt (e.g. not encrypted, or corrupted), skip re-encryption to avoid data loss
-                  if (decryptedContent.startsWith('**Decryption Failed**')) {
+                  if (decryptedContent === DECRYPTION_FAILED) {
                       console.warn(`[KeyRotation] Skipping note ${meta.name} due to decryption failure.`);
                       return;
                   }
@@ -516,6 +553,27 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
                </div>
 
                <div>
+                <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 mb-3">
+                  <input
+                    type="checkbox"
+                    checked={keyPersisted}
+                    onChange={e => handleTogglePersist(e.target.checked)}
+                    disabled={isRotating}
+                  />
+                  Remember the key on this device
+                  <span className="text-xs text-slate-400">(off: kept for this tab only, never written to localStorage)</span>
+                </label>
+                {vaultLocked && (
+                  <div className="mb-3 rounded-lg border border-blue-200 dark:border-blue-800/30 bg-blue-50 dark:bg-blue-900/20 p-3 text-sm text-blue-800 dark:text-blue-200 flex items-center justify-between gap-3">
+                    <span>The vault is locked. Enter your key below to unlock it for this tab.</span>
+                    <button
+                      onClick={handleUnlock}
+                      className="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
+                    >
+                      Unlock
+                    </button>
+                  </div>
+                )}
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Current Encryption Key</label>
                 <div className="relative">
                   <input

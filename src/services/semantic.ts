@@ -1,6 +1,7 @@
 import { AIService } from './ai';
 import { db, STORE_EMBEDDINGS } from '../utils/db';
 import { StorageService } from './api';
+import { detectEnvelope } from '../utils/encryption';
 
 // Cosine similarity between two vectors
 const cosineSimilarity = (a: number[], b: number[]) => {
@@ -22,6 +23,8 @@ export const SemanticService = {
   async indexNote(id: string, text: string) {
     // Only index if text has sufficient content
     if (!text || text.length < 30) return;
+    // Ciphertext has nothing to embed: encrypted (e.g. passphrase-locked) notes stay out of the index.
+    if (detectEnvelope(text)) return;
 
     try {
       const embedding = await AIService.getEmbedding(text);
