@@ -50,7 +50,9 @@ Notes sync against the VPS notes host, **`https://storage.noahcohn.com`** by def
 Override it at runtime by setting the `api_url` key in `localStorage`, or from the app's
 Settings modal.
 
-The endpoints `StorageService` (`src/services/api.ts`) uses:
+The endpoints `StorageService` (`src/services/api.ts`, implemented in `src/services/notes/`)
+uses. The REST endpoints are the single source of truth; the webhook is a notification sent
+after a successful write (see [`storage-migration.md`](storage-migration.md)):
 
 | Method | Path |
 |---|---|
@@ -58,7 +60,7 @@ The endpoints `StorageService` (`src/services/api.ts`) uses:
 | `GET` | `/api/notes/read/:name` |
 | `POST` | `/api/notes/write/:name` — body `{ content }` |
 | `DELETE` | `/api/notes/delete/:name` |
-| `POST` | `/webhook/notes` — structured events, optionally HMAC-SHA-256 signed |
+| `POST` | `/webhook/notes` — change notifications, optionally HMAC-SHA-256 signed |
 
 Everything is offline-first: reads come from IndexedDB first, writes are applied
 optimistically and queued as pending operations, and the queue is replayed when the
@@ -170,12 +172,13 @@ src/
 ├── components/          # Views (BlockEditor, GraphView, CanvasEditor, …) and modals
 │   └── editor/          # Tiptap extensions
 ├── services/
-│   ├── api.ts           # StorageService: offline-first storage, pending-op queue, webhooks
+│   ├── api.ts           # StorageService facade over notes/
+│   ├── notes/           # REST client, webhook, IndexedDB cache, pending-op queue, VPS sync
 │   ├── ai.ts            # Facade over the AI Web Worker
 │   ├── ai.worker.ts     # Transformers.js pipelines (summarise, tag, embed, transcribe)
 │   ├── semantic.ts      # Embedding index for search and related notes
 │   ├── plugin.ts        # PluginRegistry
-│   └── vpsStorageAPI.ts # Thin client for the named-notes endpoints
+│   └── vpsStorageAPI.ts # Raw named-object access (shares notes/network.ts)
 ├── plugins/             # Built-in plugins, aggregated in core.tsx
 └── utils/               # db, encryption, serialization, metadata, backlinks, media, …
 e2e/                     # Playwright smoke suite

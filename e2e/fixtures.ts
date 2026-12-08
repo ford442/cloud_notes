@@ -21,6 +21,8 @@ export class MockBackend {
   readonly webhooks: unknown[] = [];
   /** Set to a status code to make every notes API call fail with it. */
   failWith: number | null = null;
+  /** Fails only matching requests: return a status code, or null to serve normally. */
+  failRequest: ((method: string, path: string) => number | null) | null = null;
 
   constructor(seed: MockNote[] = []) {
     for (const note of seed) this.notes.set(note.name, note);
@@ -51,6 +53,10 @@ async function installNotesRoutes(page: Page, backend: MockBackend) {
 
     if (backend.failWith !== null) {
       return json(route, { error: 'mock failure' }, backend.failWith);
+    }
+    const injected = backend.failRequest?.(request.method(), path) ?? null;
+    if (injected !== null) {
+      return json(route, { error: 'mock failure' }, injected);
     }
 
     if (path === '/api/notes/list') {
@@ -154,4 +160,9 @@ export { expect };
 /** Waits for a toast with matching text to appear in the toast stack. */
 export function toast(page: Page, text: string | RegExp) {
   return page.locator('.fixed.bottom-6.right-6').getByText(text);
+}
+
+/** Sidebar rows whose note name matches `name`. */
+export function sidebarNotes(page: Page, name: string | RegExp) {
+  return page.locator('div.truncate').filter({ hasText: name });
 }

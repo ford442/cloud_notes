@@ -30,7 +30,11 @@ npx eslint src/components/MyComponent.tsx
 1. **App.tsx** — Root component; manages global state (notes list, selected note, editor mode, dialogs, theme). Lazy-loads heavy components (GraphView, CanvasEditor, etc.) via React.lazy().
 
 2. **Services** — Core application logic:
-   - `api.ts` (StorageService) — Offline-first storage with IndexedDB, pending-operation queue for sync, webhooks
+   - `api.ts` (StorageService) — Thin facade over `services/notes/`: `network.ts` (REST
+     client, the single source of truth), `webhook.ts` (signed fire-and-forget change
+     notifications, never a write path), `cache.ts` (IndexedDB), `pendingOps.ts` + `replay.ts`
+     (offline queue), `listing.ts` (notes list), `repository.ts` (reads/optimistic writes),
+     `vpsSync.ts` (`syncWithVps`). See `storage-migration.md` for the contract.
    - `ai.ts` / `ai.worker.ts` — Client-side AI via `@xenova/transformers` (summarization, tagging, embeddings, transcription) in a Web Worker
    - `semantic.ts` — Semantic search indexing
    - `plugin.ts` (PluginRegistry) — Plugin registration and lifecycle management
@@ -68,11 +72,13 @@ npx eslint src/components/MyComponent.tsx
 
 **Component Code Splitting**: Heavy views (GraphView, CanvasEditor, FlashcardView, etc.) are lazy-loaded at the route level in App.tsx. Use React.lazy() and Suspense.
 
-**Data Types**: Core types (Note, CloudItemMeta) are in `src/services/api.ts`. Keep type definitions close to where they're used; avoid type-only imports for widely-reused types.
+**Data Types**: Core types (Note, CloudItemMeta) live in `src/services/notes/types.ts` and are re-exported from `src/services/api.ts`; import them from `api.ts`. Keep type definitions close to where they're used; avoid type-only imports for widely-reused types.
 
 **Editor Integration**: Tiptap extensions live in `src/components/editor/` and are configured in BlockEditor.tsx. Extensions use ProseMirror plugins for custom behavior (slash commands, suggestions, etc.).
 
-**Offline Sync**: StorageService maintains a local note cache in IndexedDB and queues mutations. On network reconnect, the queue is replayed. See `api.ts` for sync logic.
+**Offline Sync**: StorageService maintains a local note cache in IndexedDB and queues mutations. On network reconnect, the queue is replayed. See `src/services/notes/`.
+
+**Note identity**: a note's id is its VPS object name, used verbatim (never re-slugified). Temporary `offline-<uuid>` ids exist only until the queued create replays; `adoptRealId` in `notes/replay.ts` is the only place they are mapped, and it fires a `note-id-remapped` window event. Never match notes by title or filename heuristics.
 
 ## Build & Runtime Notes
 
@@ -94,12 +100,13 @@ There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e
 - On a fresh machine, install the browser once with
   `npx playwright install --with-deps chromium`. CI already does this in
   `.github/workflows/ci.yml`.
-- `e2e/smoke.spec.ts` — 10 smokes: app shell + rich editor mount, note list from the VPS,
+- `e2e/smoke.spec.ts` — 13 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
   toast, AES-GCM encrypt/decrypt round trip, effects media panel, RAG chat (`Cmd/Ctrl+J`),
-  graph view.
+  graph view, offline create → reconnect without duplicates, writes to the exact object
+  name, and a queued delete surviving Sync with VPS.
 - `e2e/fixtures.ts` — mocks the VPS notes host and the Google Cloud Storage JSON API so the
-  suite is hermetic: no credentials, no outbound network. **Keep new smokes that way** —
+  suite is hermetic (`backend.failWith` / `backend.failRequest` inject server errors): no credentials, no outbound network. **Keep new smokes that way** —
   extend the mocks rather than reaching for the real services.
 - Playwright's `webServer` boots Vite, so no second terminal is needed. Run a single smoke
   with `npx playwright test -g "command palette"`, or run everything against the production

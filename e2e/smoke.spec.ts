@@ -1,4 +1,4 @@
-import { test, expect, toast } from './fixtures';
+import { test, expect, toast, sidebarNotes } from './fixtures';
 
 /**
  * Smoke coverage for cloud-notes. These are deliberately shallow: each one
@@ -158,4 +158,87 @@ test('graph view mounts without crashing the app shell', async ({ app }) => {
 
   await app.getByRole('button', { name: 'Rich', exact: true }).click();
   await expect(app.locator('.ProseMirror').first()).toBeVisible();
+});
+
+test('a note created offline syncs under its real name without duplicating', async ({ app, backend }) => {
+  // Mount the editors first: under the dev server, lazy chunks cannot load
+  // once the network is cut. Autosave only arms once the title has text.
+  await expect(app.locator('.ProseMirror').first()).toBeVisible();
+  await app.getByRole('button', { name: '+ New' }).click();
+  await app.getByRole('button', { name: 'Simple', exact: true }).click();
+  const body = app.getByPlaceholder('Start writing your note in Markdown...');
+  await expect(body).toBeVisible();
+
+  await app.context().setOffline(true);
+
+  // The title deliberately slugs to `offline-draft`, which must not be mistaken
+  // for a temporary `offline-<uuid>` id.
+  await app.getByPlaceholder('Note Title...').fill('Offline Draft');
+  await body.fill('Written offline.');
+  await app.getByRole('button', { name: 'Save Note' }).click();
+
+  await expect(sidebarNotes(app, 'Offline Draft')).toHaveCount(1);
+  expect(backend.notes.has('offline-draft')).toBe(false);
+
+  // Reconnecting replays the queued create; the temp id must become the real
+  // object name in place rather than leave a second copy behind.
+  await app.context().setOffline(false);
+  await expect
+    .poll(() => backend.notes.get('offline-draft')?.content ?? null, { timeout: 20_000 })
+    .toContain('Written offline.');
+  await expect(sidebarNotes(app, /^offline-draft$/)).toHaveCount(1);
+  await expect(sidebarNotes(app, /offline.draft/i)).toHaveCount(1);
+  expect([...backend.notes.keys()].filter(k => k.startsWith('offline-'))).toEqual(['offline-draft']);
+
+  // A full reload rebuilds the list from cache + server: still exactly one.
+  await app.reload();
+  await expect(sidebarNotes(app, /^offline-draft$/)).toHaveCount(1);
+  await expect(sidebarNotes(app, /offline.draft/i)).toHaveCount(1);
+});
+
+test('saving a note writes to its exact object name', async ({ app, backend }) => {
+  // Not a slug: the id is the object name and must be used verbatim.
+  backend.seed({ name: 'My_Note', content: 'before', updated_at: '2026-01-01T00:00:00.000Z' });
+  await app.reload();
+
+  await sidebarNotes(app, 'My_Note').first().click();
+  await app.getByRole('button', { name: 'Simple', exact: true }).click();
+  const body = app.getByPlaceholder('Start writing your note in Markdown...');
+  await expect(body).toHaveValue('before');
+  await body.fill('after');
+  await app.getByRole('button', { name: 'Save Note' }).click();
+
+  await expect.poll(() => backend.notes.get('My_Note')?.content, { timeout: 15_000 }).toBe('after');
+  expect(backend.notes.has('my-note')).toBe(false);
+});
+
+test('a queued delete is not resurrected by Sync with VPS', async ({ app, backend }) => {
+  backend.seed({ name: 'doomed-note', content: 'delete me', updated_at: '2026-01-01T00:00:00.000Z' });
+  await app.reload();
+  await sidebarNotes(app, 'doomed-note').first().click();
+
+  // The server refuses deletes, so the delete has to wait in the queue.
+  backend.failRequest = (method) => (method === 'DELETE' ? 500 : null);
+  await app.getByRole('button', { name: 'Delete', exact: true }).click();
+  await app.getByRole('button', { name: 'Confirm' }).click();
+  await expect(sidebarNotes(app, 'doomed-note')).toHaveCount(0);
+
+  // A full sync sees the note on the server but must leave it to the queue.
+  await app.getByTitle('Sync with VPS').click();
+  await expect(toast(app, /synced|sync completed/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(sidebarNotes(app, 'doomed-note')).toHaveCount(0);
+  expect(backend.notes.has('doomed-note')).toBe(true);
+
+  // Once the server accepts deletes, the queued delete goes through.
+  backend.failRequest = null;
+  await expect
+    .poll(
+      async () => {
+        await app.getByTitle('Sync with VPS').click();
+        return backend.notes.has('doomed-note');
+      },
+      { timeout: 30_000, intervals: [3_000] },
+    )
+    .toBe(false);
+  await expect(sidebarNotes(app, 'doomed-note')).toHaveCount(0);
 });

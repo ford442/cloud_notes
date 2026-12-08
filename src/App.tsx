@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { StorageService } from './services/api'
-import { SyncBridge } from './services/SyncBridge'
+import { StorageService, NOTE_ID_REMAPPED_EVENT, type NoteIdRemappedDetail } from './services/api'
 import { AIService } from './services/ai'
 import type { Note, CloudItemMeta } from './services/api'
 import { Sidebar } from './components/Sidebar'
@@ -168,6 +167,24 @@ function App() {
     return () => window.removeEventListener('online', handleOnline);
   }, []);
 
+  // An offline-created note got its real object name: follow it everywhere
+  // the UI still holds the temporary id, so it is neither lost nor listed twice.
+  useEffect(() => {
+    const handleRemap = (e: Event) => {
+      const { from, to } = (e as CustomEvent<NoteIdRemappedDetail>).detail;
+      setSelectedId(prev => (prev === from ? to : prev));
+      setCurrentNote(prev => (prev.id === from ? { ...prev, id: to } : prev));
+      setNotes(prev => {
+        const hasTarget = prev.some(n => n.id === to);
+        return prev
+          .filter(n => !(hasTarget && n.id === from))
+          .map(n => (n.id === from ? { ...n, id: to } : n));
+      });
+    };
+    window.addEventListener(NOTE_ID_REMAPPED_EVENT, handleRemap);
+    return () => window.removeEventListener(NOTE_ID_REMAPPED_EVENT, handleRemap);
+  }, []);
+
   useEffect(() => {
     const handleOpenHistory = () => setIsHistoryOpen(true);
     window.addEventListener('open-history', handleOpenHistory);
@@ -205,6 +222,8 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [])
 
+  const lastProtectedCountRef = useRef(0)
+
   const refreshList = async () => {
     setIsLoading(true)
 
@@ -215,15 +234,17 @@ function App() {
       setIsLoading(false);
     }
 
-    // 2. Safe Background Sync via Bridge
+    // 2. Server list merged with queued ops; falls back to the cache offline
     try {
-      const { notes: safeNotes, protectedCount, synced } = await SyncBridge.safeGetNotes();
-      setNotes(safeNotes);
+      const { notes: freshNotes, protectedCount, synced } = await StorageService.loadNotesList();
+      setNotes(freshNotes);
 
-      // Tasteful feedback if the safety valve activated
-      if (synced && protectedCount > 0) {
+      // Tasteful feedback if the safety valve kept local-only notes. Only when
+      // the count changes, since every list refresh recomputes it.
+      if (synced && protectedCount > 0 && protectedCount !== lastProtectedCountRef.current) {
          addToast(`Protected ${protectedCount} local note(s) missing from server`, "info");
       }
+      if (synced) lastProtectedCountRef.current = protectedCount;
     } catch {
       if (cached.length === 0) addToast("Failed to fetch notes", "error");
     } finally {
