@@ -358,4 +358,4 @@ The `cloud_notes` application has successfully migrated its primary storage back
 
 **Technical Highlights:**
 - **Webhook Integration (Dual-Write Bridge):** The migration implements a Dual-Write Bridge Pattern in `src/services/api.ts` to ensure data continuity. The legacy synchronous saves to `/api/notes/write/` are maintained, while an asynchronous payload is dispatched to `/webhook/notes`.
-- **Offline Sync Queuing:** The app maintains offline capabilities by queuing operations in IndexedDB (`STORE_PENDING_OPS`), and batches dispatches via `_dispatchBatchWebhook` upon reconnection.
+- **Offline Sync Queuing:** The app maintains offline capabilities by queuing operations in IndexedDB (`STORE_PENDING_OPS`), and replays them on reconnection (`src/services/notes/replay.ts`), followed by a `batch.sync` webhook notification.

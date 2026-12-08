@@ -66,8 +66,9 @@ cloud-notes/
 │   │   ├── Toast.tsx
 │   │   └── Dialog.tsx
 │   ├── services/             # Core application services
-│   │   ├── api.ts            # StorageService: offline sync, webhooks, named notes API
-│   │   ├── vpsStorageAPI.ts  # Thin adapter for VPS named notes REST endpoints
+│   │   ├── api.ts            # StorageService facade over notes/
+│   │   ├── notes/            # REST client, webhook notifications, cache, queue, sync
+│   │   ├── vpsStorageAPI.ts  # Raw named-object access (shares notes/network.ts)
 │   │   ├── ai.ts             # Worker proxy for AI requests
 │   │   ├── ai.worker.ts      # Web Worker that runs transformers.js pipelines
 │   │   ├── plugin.ts         # PluginRegistry singleton
@@ -215,19 +216,22 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
 - `POST /api/notes/write/:name` — body `{ content }`
 - `GET /api/notes/read/:name`
 - `DELETE /api/notes/delete/:name`
-- `POST /webhook/notes` — structured events with optional HMAC signature
+- `POST /webhook/notes` — change notifications with optional HMAC signature; never a write
+  path (REST above is the single source of truth, see `storage-migration.md`)
 
 ### Offline-First Flow
 1. Note metadata cached in IndexedDB (`STORE_NOTES_LIST`).
 2. Note content cached in IndexedDB (`STORE_NOTES_CONTENT`).
 3. Offline operations stored as `PendingOp` in `STORE_PENDING_OPS`.
 4. On `online` or explicit sync, `StorageService.syncPending()` replays:
-   - Consolidates ops per note.
-   - Maps temporary offline IDs to real server IDs.
-   - Dispatches batch webhooks.
+   - Consolidates ops per note (create + delete sends nothing).
+   - Maps temporary `offline-<uuid>` IDs to the real object name in one place
+     (`adoptRealId`), moving cache, history and queued ops, and firing `note-id-remapped`.
+   - Sends a batch webhook notification for what succeeded.
 5. UI updates optimistically; network calls are backgrounded.
 
 ### VPS Sync (`syncWithVps`)
+- Drains the pending-op queue first; notes still queued and temp IDs are left to it.
 - Compares local vs remote by `updated_at` timestamp.
 - Pulls newer remote notes; pushes newer local notes.
 - Reports pulled/pushed counts and errors.

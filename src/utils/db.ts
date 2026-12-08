@@ -112,6 +112,8 @@ export const db: DBWrapper = {
 
 export const CACHE_KEYS = {
   ALL_NOTES: 'all_notes_meta',
+  /** Record<tempId, objectName> for offline-created notes that have synced. */
+  ID_REMAP: 'id_remap',
 };
 
 export const getPendingOps = async (): Promise<{ key: string; value: any }[]> => {
