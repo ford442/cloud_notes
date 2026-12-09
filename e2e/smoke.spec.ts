@@ -17,6 +17,26 @@ test('app shell loads with the sidebar and rich editor mounted', async ({ app })
   await expect(app.getByRole('button', { name: 'Rich' })).toBeVisible();
 });
 
+test('app layout remains styled after the rich editor loads', async ({ app }) => {
+  await expect(app.locator('.ProseMirror').first()).toBeVisible();
+
+  const shell = app.locator('#root > div > div');
+  const sidebar = shell.locator('.w-80').first();
+  const main = shell.locator(':scope > .flex-1');
+  const title = app.getByPlaceholder('Note Title...');
+
+  await expect(shell).toHaveCSS('display', 'flex');
+  await expect(sidebar).toHaveCSS('width', '320px');
+  await expect(title).toHaveCSS('font-size', '30px');
+  await expect(app.locator('body')).toHaveCSS('font-family', /system-ui/);
+
+  const sidebarBox = await sidebar.boundingBox();
+  const mainBox = await main.boundingBox();
+  expect(sidebarBox).not.toBeNull();
+  expect(mainBox).not.toBeNull();
+  expect(mainBox!.x).toBeGreaterThanOrEqual(sidebarBox!.x + sidebarBox!.width);
+});
+
 test('existing notes from the VPS are listed in the sidebar', async ({ app, backend }) => {
   backend.seed({
     name: 'seeded-note',
