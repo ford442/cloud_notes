@@ -1,6 +1,7 @@
 // src/services/notes/cache.ts
 // The local IndexedDB cache: the notes list, note content, and the per-id
 // side stores (history, embeddings, backlinks) that must follow a note's id.
+// List and content writes are mirrored into the SQLite index (../localdb).
 
 import {
   db,
@@ -12,6 +13,7 @@ import {
 } from '../../utils/db';
 import { createPackedDescription } from '../../utils/metadata';
 import { BacklinkService } from '../BacklinkService';
+import { LocalIndex } from '../localdb';
 import type { CloudItemMeta, Note } from './types';
 
 const HISTORY_LIMIT = 50;
@@ -28,6 +30,7 @@ export async function getCachedList(): Promise<CloudItemMeta[]> {
 }
 
 export async function setCachedList(list: CloudItemMeta[]): Promise<void> {
+  LocalIndex.syncList(list);
   await db.set(STORE_NOTES_LIST, CACHE_KEYS.ALL_NOTES, list);
 }
 
@@ -82,11 +85,18 @@ export async function getAllCachedNotes(): Promise<Map<string, Note>> {
   return new Map(entries.map(e => [e.key, e.value]));
 }
 
+// Content writes are mirrored into the local SQLite index (src/services/localdb),
+// which derives blocks and links from them. The mirror is queued synchronously,
+// so a read issued right after a write sees it; IndexedDB stays the source of
+// truth, and the index reconciles against it on every start.
+
 export async function setCachedNote(id: string, note: Note): Promise<void> {
+  LocalIndex.indexNote(id, note);
   await db.set(STORE_NOTES_CONTENT, id, { ...note, id });
 }
 
 export async function deleteCachedNote(id: string): Promise<void> {
+  LocalIndex.removeNote(id);
   await db.del(STORE_NOTES_CONTENT, id);
 }
 

@@ -6,6 +6,14 @@ Since you have the API foundation, here's a strategic guide to elevate it from f
 
 ## 1. Data Architecture: The Graph Model
 
+> **What is actually built (see `docs/local-db.md`):** notes stay Markdown files on the VPS
+> and Markdown strings in the IndexedDB cache. A local SQLite database (`wa-sqlite`, WASM, in
+> a worker, persisted in IndexedDB) derives `notes`, `blocks` and `links` tables from that
+> cache via BlockBridge (`src/utils/block-bridge.ts`), which round-trips Markdown exactly.
+> Graph view and Linked References query it. There is no server-side database, no
+> Postgres/Neo4j, and no transclusion yet. The interface below was the original sketch; the
+> real `Block` type is in `src/types/blocks.ts`.
+
 Move beyond simple documents to a block-based graph database.
 
 ```ts
@@ -132,6 +140,13 @@ const suggestions = await ai.suggestLinks(currentBlock, {
 ---
 
 ## 5. Sync & Offline: The Local-First Holy Grail
+
+> **What is actually built:** sync is file-based REST (`src/services/notes/`), with an
+> offline pending-ops queue in IndexedDB and a "Sync with VPS" pull/push with a merge dialog
+> for conflicts. Yjs (`y-indexeddb`) is only the rich editor's local undo/draft store; there
+> is no `y-websocket` and no CRDT sync. SQLite-wasm is in place as a local query index
+> (dual-written from the cache), not as the store of record. CRDT sync is deferred until
+> blocks keep stable ids under edits.
 
 **Architecture:**
 
@@ -348,6 +363,16 @@ Building the "ultimate" app is a marathon. Focus on nailing one core workflow, m
 ---
 
 ## 10. Completed Migrations
+
+### Local SQLite index and block graph (phase a + part of b)
+- `wa-sqlite` (Asyncify build) with `IDBBatchAtomicVFS` in `src/services/localdb/localdb.worker.ts`:
+  persisted in IndexedDB, safe across tabs via Web Locks, no SharedArrayBuffer or COOP/COEP needed.
+- Schema v1: `notes`, `blocks`, `links`, view `resolved_links` (id or `[[Title]]` resolution).
+- BlockBridge splits Markdown into headings, paragraphs, lists, list items, tasks, code, quotes,
+  tables, … with exact source lines, so `blocksToMarkdown(markdownToBlocks(md)) === md`.
+- Every note-cache write is mirrored; the index reconciles against the cache on start.
+- Graph view and Linked References read from SQL, with the old parsing paths as fallback.
+- Next: task dashboard on `LocalIndex.tasks()`, then drop the kv `notes_backlinks` store.
 
 ### Contabo Storage Migration
 The `cloud_notes` application has successfully migrated its primary storage backend from the Hugging Face space to a self-hosted Contabo VPS (`https://storage.noahcohn.com`).

@@ -102,12 +102,13 @@ queued for deletion.
 | `src/services/notes/types.ts` | `Note`, `CloudItemMeta`, `PendingOp`, id rules |
 | `src/services/notes/network.ts` | REST client, retry/timeout, content decryption |
 | `src/services/notes/webhook.ts` | signed change notifications |
-| `src/services/notes/cache.ts` | IndexedDB list/content, history, id migration |
+| `src/services/notes/cache.ts` | IndexedDB list/content, history, id migration; mirrors list/content writes into the SQLite index |
 | `src/services/notes/pendingOps.ts` | queue storage, temp-id map |
 | `src/services/notes/replay.ts` | queue replay |
 | `src/services/notes/listing.ts` | the merged notes list |
 | `src/services/notes/repository.ts` | reads and optimistic writes |
 | `src/services/notes/vpsSync.ts` | pull/push reconciliation, conflict forks |
+| `src/services/localdb/` | derived SQLite index of blocks and links (`docs/local-db.md`) |
 
 ## Verification
 The Playwright smokes in `e2e/smoke.spec.ts` mock the REST and webhook endpoints. They

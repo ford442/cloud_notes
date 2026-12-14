@@ -27,13 +27,14 @@ Key capabilities:
 | Build Tool | Vite 7 (`base: './'`) |
 | Styling | Tailwind CSS v4 + `@tailwindcss/typography` |
 | Editor | Tiptap 3.x (StarterKit, TaskList, Table, Image, Link, Youtube, Collaboration, Placeholder, Suggestion) |
-| Collaboration / Offline | Yjs + `y-indexeddb` |
+| Editor undo / drafts | Yjs + `y-indexeddb` (local only; no `y-websocket`) |
 | AI / ML | `@xenova/transformers` (ONNX Runtime, runs in a Web Worker) |
 | Search | Fuse.js (client-side fuzzy search) |
 | Graph | `react-force-graph-2d` |
 | Canvas | `@excalidraw/excalidraw` |
 | State | React hooks (`useState`, `useEffect`, `useRef`); no external state library |
-| Local DB | IndexedDB (custom wrapper in `src/utils/db.ts`) |
+| Local DB | IndexedDB (custom wrapper in `src/utils/db.ts`) — the note cache and source of truth |
+| Local query index | SQLite via `wa-sqlite` (WASM) in a worker, `IDBBatchAtomicVFS`; blocks + links (`src/services/localdb/`, `docs/local-db.md`) |
 | Bundler Config | `vite.config.ts` uses `@vitejs/plugin-react` and `@tailwindcss/vite` |
 
 ---
@@ -68,6 +69,7 @@ cloud-notes/
 │   ├── services/             # Core application services
 │   │   ├── api.ts            # StorageService facade over notes/
 │   │   ├── notes/            # REST client, webhook notifications, cache, queue, sync
+│   │   ├── localdb/          # SQLite index worker (blocks, links) + LocalIndex client
 │   │   ├── vpsStorageAPI.ts  # Raw named-object access (shares notes/network.ts)
 │   │   ├── ai.ts             # Worker proxy for AI requests
 │   │   ├── ai.worker.ts      # Web Worker that runs transformers.js pipelines
@@ -90,6 +92,8 @@ cloud-notes/
 │   │   └── voice.tsx
 │   ├── utils/                # Utilities
 │   │   ├── db.ts             # IndexedDB wrapper
+│   │   ├── block-bridge.ts   # Markdown <-> blocks, lossless
+│   │   ├── graphLinks.ts     # Link extraction + parsing fallback for graph edges
 │   │   ├── encryption.ts     # AES-GCM encryption/decryption
 │   │   ├── serialization.ts  # Markdown <-> HTML conversion
 │   │   ├── metadata.ts       # Pack note metadata into description strings
@@ -105,7 +109,8 @@ cloud-notes/
 │   └── App.css               # Component-scoped styles
 ├── e2e/                      # Playwright smoke suite (npm test)
 │   ├── fixtures.ts           # Mocks the VPS notes host and GCS for hermetic runs
-│   └── smoke.spec.ts         # 10 smokes across the major surfaces
+│   ├── smoke.spec.ts         # 22 smokes across the major surfaces
+│   └── local-index.spec.ts   # 4 smokes for the SQLite index and BlockBridge
 ├── verification/             # Standalone Python/Playwright script (RAG chat only)
 ├── scripts/deploy.sh         # Build + rsync dist/ to the VPS (env-driven, no secrets in repo)
 ├── .github/workflows/        # ci.yml (lint/build/smokes), deploy.yml (manual ship)
@@ -228,6 +233,10 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
      (`adoptRealId`), moving cache, history and queued ops, and firing `note-id-remapped`.
    - Sends a batch webhook notification for what succeeded.
 5. UI updates optimistically; network calls are backgrounded.
+6. Every content/list cache write is mirrored into the local SQLite index
+   (`src/services/localdb/`), which splits notes into blocks and links and reconciles
+   against the cache on start. Graph view and Linked References query it. See
+   `docs/local-db.md`.
 
 ### VPS Sync (`syncWithVps`)
 - Drains the pending-op queue first; notes still queued and temp IDs are left to it.
@@ -250,7 +259,9 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
   outbound network. Keep it that way when adding smokes.
 - Current coverage (`e2e/smoke.spec.ts`): app shell + rich editor mount, note list from the
   VPS, create/save, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure toast,
-  AES-GCM encrypt/decrypt round trip, effects media panel, RAG chat (`Cmd/Ctrl+J`), graph view.
+  AES-GCM encrypt/decrypt round trip, effects media panel, RAG chat (`Cmd/Ctrl+J`), graph view,
+  offline create and sync conflicts. `e2e/local-index.spec.ts`: BlockBridge round trip, the
+  SQLite index surviving a reload, backlinks and graph edges read from SQL.
 - Run one smoke with `npx playwright test -g "command palette"`; run against the production
   build with `E2E_USE_PREVIEW=1 E2E_PORT=4173 npm test`.
 - `verification/verify_rag_chat.py` is the one remaining standalone Python/Playwright
