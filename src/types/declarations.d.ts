@@ -26,3 +26,21 @@ declare module 'tippy.js' {
   export default function tippy(el: any, options?: any): any;
   export type Instance = any;
 }
+
+// wa-sqlite ships no typings for this example VFS (src/services/localdb/localdb.worker.ts).
+declare module 'wa-sqlite/src/examples/IDBBatchAtomicVFS.js' {
+  import * as VFS from 'wa-sqlite/src/VFS.js';
+
+  export class IDBBatchAtomicVFS extends VFS.Base {
+    constructor(
+      idbDatabaseName?: string,
+      options?: {
+        durability?: 'default' | 'strict' | 'relaxed';
+        purge?: 'deferred' | 'manual';
+        purgeAtLeast?: number;
+      },
+    );
+    name: string;
+    close(): Promise<void>;
+  }
+}

@@ -34,7 +34,7 @@ export async function resolveAndSaveNote(serverNote: Note, localLastSyncTime: st
 
   const localNote = await db.get<Note>(STORE_NOTES_CONTENT, serverId);
   if (!localNote) {
-    await db.set(STORE_NOTES_CONTENT, serverId, serverNote);
+    await setCachedNote(serverId, serverNote);
     return;
   }
 
@@ -45,7 +45,7 @@ export async function resolveAndSaveNote(serverNote: Note, localLastSyncTime: st
   // Identical, or the server is the only side that changed: take the server's.
   if (serverTime === localTime) return;
   if (localTime <= syncTime) {
-    await db.set(STORE_NOTES_CONTENT, serverId, serverNote);
+    await setCachedNote(serverId, serverNote);
     return;
   }
   // Only the local side changed: the push path handles it.
@@ -62,8 +62,8 @@ export async function resolveAndSaveNote(serverNote: Note, localLastSyncTime: st
     updatedAt: new Date().toISOString(),
   };
 
-  await db.set(STORE_NOTES_CONTENT, conflictId, conflictFork);
-  await db.set(STORE_NOTES_CONTENT, serverId, serverNote);
+  await setCachedNote(conflictId, conflictFork);
+  await setCachedNote(serverId, serverNote);
 
   try {
     const list = await getCachedList();

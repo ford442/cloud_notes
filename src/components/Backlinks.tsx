@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CloudItemMeta } from '../services/api';
 import { BacklinkService, type BacklinkEntry } from '../services/BacklinkService';
+import { LocalIndex } from '../services/localdb';
 
 interface BacklinksProps {
   notes: CloudItemMeta[];
@@ -10,6 +11,7 @@ interface BacklinksProps {
 
 export const Backlinks = ({ notes, currentId, onNavigate }: BacklinksProps) => {
   const [backlinks, setBacklinks] = useState<BacklinkEntry[]>([]);
+  const [source, setSource] = useState<'sql' | 'kv'>('kv');
   const [isExpanded, setIsExpanded] = useState(true);
 
   useEffect(() => {
@@ -17,9 +19,15 @@ export const Backlinks = ({ notes, currentId, onNavigate }: BacklinksProps) => {
       setBacklinks([]);
       return;
     }
+    let ignore = false;
 
     const fetchBacklinks = async () => {
-      const byId = await BacklinkService.getBacklinks(currentId);
+      // The SQLite index resolves links by id and by [[Title]]; the kv
+      // backlink store (ids only) is the fallback when it is unavailable.
+      const fromSql = await LocalIndex.backlinks(currentId);
+      const byId = fromSql ?? (await BacklinkService.getBacklinks(currentId));
+      if (ignore) return;
+      setSource(fromSql ? 'sql' : 'kv');
 
       // Deduplicate based on sourceId
       const uniqueIds = new Set<string>();
@@ -36,12 +44,15 @@ export const Backlinks = ({ notes, currentId, onNavigate }: BacklinksProps) => {
     };
 
     fetchBacklinks();
+    return () => {
+      ignore = true;
+    };
   }, [currentId, notes]);
 
   if (backlinks.length === 0) return null;
 
   return (
-    <div className="border-t border-slate-200/50 dark:border-slate-700/50 bg-slate-50/50 dark:bg-slate-900/30 px-6 py-4 backdrop-blur-sm">
+    <div data-testid="backlinks" data-source={source} className="border-t border-slate-200/50 dark:border-slate-700/50 bg-slate-50/50 dark:bg-slate-900/30 px-6 py-4 backdrop-blur-sm">
       <div
         className="flex items-center justify-between cursor-pointer group"
         onClick={() => setIsExpanded(!isExpanded)}

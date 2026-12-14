@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**cloud-notes** is a React + TypeScript Vite application — a client-side, offline-first note-taking app with a rich block-based editor (Tiptap), extensible plugin architecture, client-side AI features (via Web Worker), and bidirectional sync with a VPS backend. It supports multiple editing modes (rich editor, graph view, canvas, flashcards, task lists), music library management, and optional AES-GCM encryption.
+**cloud-notes** is a React + TypeScript Vite application — a client-side, offline-first note-taking app with a rich block-based editor (Tiptap), extensible plugin architecture, client-side AI features (via Web Worker), a local SQLite (WASM) index of blocks and links, and bidirectional sync with a VPS backend. It supports multiple editing modes (rich editor, graph view, canvas, flashcards, task lists), music library management, and optional AES-GCM encryption.
 
 ## Development Commands
 
@@ -36,6 +36,11 @@ npx eslint src/components/MyComponent.tsx
      (offline queue), `listing.ts` (notes list), `repository.ts` (reads/optimistic writes),
      `vpsSync.ts` (`syncWithVps`), `conflicts.ts` (resolve/defer divergent notes that sync
      reports in `SyncResult.conflictDetails`; `ConflictDialog.tsx` is the UI, `utils/merge.ts` the hunks). See `storage-migration.md` for the contract.
+   - `localdb/` (`LocalIndex`) — SQLite via `wa-sqlite` in `localdb.worker.ts`, stored in IndexedDB
+     by `IDBBatchAtomicVFS` (no SharedArrayBuffer needed). Tables `notes`, `blocks`, `links` plus the
+     `resolved_links` view. A derived index: `notes/cache.ts` mirrors every cache write into it and
+     it reconciles against the IndexedDB cache on start. Graph view and Linked References read it,
+     falling back to parsing when it is unavailable. See `docs/local-db.md`.
    - `ai.ts` / `ai.worker.ts` — Client-side AI via `@xenova/transformers` (summarization, tagging, embeddings, transcription) in a Web Worker
    - `semantic.ts` — Semantic search indexing
    - `plugin.ts` (PluginRegistry) — Plugin registration and lifecycle management
@@ -60,6 +65,9 @@ npx eslint src/components/MyComponent.tsx
      `---ENCRYPTED_V1---` notes. See `docs/encryption.md`.
    - `serialization.ts` — Markdown ↔ HTML conversion (Turndown + marked)
    - `metadata.ts` — Pack/unpack note metadata into description strings
+   - `block-bridge.ts` — Markdown ↔ blocks (`markdownToBlocks`/`blocksToMarkdown`), lossless by
+     construction: blocks own exact source lines. Types in `src/types/blocks.ts`.
+   - `graphLinks.ts` — `extractLinks` (target + kind) and the parse-everything graph fallback
    - `backlinks.ts` — Wiki-link parsing and backlink resolution
    - `media.ts` — Image processing (WebP conversion)
    - `keywords.ts` — Keyword extraction
@@ -80,6 +88,12 @@ npx eslint src/components/MyComponent.tsx
 
 **Offline Sync**: StorageService maintains a local note cache in IndexedDB and queues mutations. On network reconnect, the queue is replayed. See `src/services/notes/`.
 
+**Local data model**: Markdown strings are the sync/export format and the IndexedDB kv cache is
+the local source of truth. The SQLite index (`src/services/localdb/`) is derived from it — never
+write to SQLite except through `notes/cache.ts`, and keep any new reader's fallback for when
+`LocalIndex` returns `null`. Schema changes are new entries in `localdb/schema.ts` `MIGRATIONS`.
+FTS5 is not compiled into `wa-sqlite@1.0.0`; Fuse.js remains the search engine.
+
 **Note identity**: a note's id is its VPS object name, used verbatim (never re-slugified). Temporary `offline-<uuid>` ids exist only until the queued create replays; `adoptRealId` in `notes/replay.ts` is the only place they are mapped, and it fires a `note-id-remapped` window event. Never match notes by title or filename heuristics.
 
 ## Build & Runtime Notes
@@ -93,7 +107,11 @@ npx eslint src/components/MyComponent.tsx
   by default, because `require-corp` blocks cross-origin subresources this app does not
   control (VPS media URLs, the public GCS bucket, Hugging Face model weights, Excalidraw
   assets). Opt in for local WASM measurement with `VITE_CROSS_ORIGIN_ISOLATED=1 npm run dev`;
-  the default single-threaded WASM path is the fallback.
+  the default single-threaded WASM path is the fallback. The SQLite worker works either way
+  (its VFS needs no SharedArrayBuffer).
+- **WASM assets**: `wa-sqlite-async.wasm` is imported with `?url` and emitted as a hashed asset.
+  `optimizeDeps` excludes `wa-sqlite` and pre-bundles `@xenova/transformers`, because Vite does
+  not crawl workers and a late-discovered dependency reloads the dev page. No C/C++/CMake here.
 
 ## Testing & Verification
 
@@ -102,6 +120,9 @@ There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e
 - On a fresh machine, install the browser once with
   `npx playwright install --with-deps chromium`. CI already does this in
   `.github/workflows/ci.yml`.
+- `e2e/local-index.spec.ts` — 4 smokes for the local SQLite index: BlockBridge round trip,
+  blocks/links persisting across a reload, Linked References from SQL (`[[Title]]`), and graph
+  edges from SQL vs. the parsing fallback (`cloud_notes_local_index = "off"`).
 - `e2e/smoke.spec.ts` — 22 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
   toast, AES-GCM encrypt/decrypt round trip, palette per-note Encrypt/Decrypt, legacy
@@ -129,8 +150,9 @@ CI (`.github/workflows/ci.yml`) runs lint, build and the smokes on every pull re
 
 ## Git & Collaboration
 
-- Yjs is integrated for potential collaborative editing (y-indexeddb).
-- Currently used for offline storage and synchronization, not real-time collaboration.
+- Yjs + `y-indexeddb` is the rich editor's local undo history and draft persistence (one
+  `Y.Doc` per note in `BlockEditor.tsx`), not a sync channel. Do not add `y-websocket`/`y-webrtc`
+  until blocks keep stable ids under edits (see `docs/local-db.md`).
 - Pending operations in StorageService enable offline-first UX.
 
 ## Adding New Features

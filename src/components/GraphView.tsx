@@ -4,7 +4,8 @@ import type { CloudItemMeta } from '../services/api';
 import { db, STORE_BACKLINKS } from '../utils/db';
 import type { BacklinkEntry } from '../services/BacklinkService';
 import { getAllCachedNotes } from '../services/notes/cache';
-import { buildGraphLinks } from '../utils/graphLinks';
+import { LocalIndex } from '../services/localdb';
+import { buildGraphLinks, type GraphLink } from '../utils/graphLinks';
 
 interface GraphViewProps {
   notes: CloudItemMeta[];
@@ -41,6 +42,7 @@ export const GraphView = ({ notes, currentId, onNodeClick, theme }: GraphViewPro
   }, []);
 
   const [data, setData] = useState<{ nodes: any[]; links: any[] }>({ nodes: [], links: [] });
+  const [linkSource, setLinkSource] = useState<'sql' | 'parsed' | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -63,24 +65,13 @@ export const GraphView = ({ notes, currentId, onNodeClick, theme }: GraphViewPro
         };
       });
 
-      // Edges come from what note bodies link to (and the backlink index), so
-      // they stay right when the packed description is stale.
-      let bodies = new Map<string, string>();
-      let backlinks: { key: string; value: BacklinkEntry[] }[] = [];
-      try {
-        const cached = await getAllCachedNotes();
-        bodies = new Map([...cached].map(([id, note]) => [id, note?.content || '']));
-      } catch (e) {
-        console.error('Failed to read note bodies for graph:', e);
-      }
-      try {
-        backlinks = await db.getAll<BacklinkEntry[]>(STORE_BACKLINKS);
-      } catch (e) {
-        console.error('Failed to fetch backlinks for graph:', e);
-      }
-      const links = buildGraphLinks(notes, bodies, backlinks);
+      // Edges come from what note bodies link to, so they stay right when the
+      // packed description is stale: from the SQLite index's links table when
+      // it has any, else by parsing every cached body here.
+      const { links, source } = await loadGraphLinks(notes);
 
       if (ignore) return;
+      setLinkSource(source);
 
       // Calculate node value (size) based on connections
       const connectionCount: Record<string, number> = {};
@@ -121,7 +112,7 @@ export const GraphView = ({ notes, currentId, onNodeClick, theme }: GraphViewPro
   const highlightColor = '#ec4899'; // Pink-500
 
   return (
-    <div ref={containerRef} className="w-full h-full flex items-center justify-center overflow-hidden bg-slate-50 dark:bg-slate-900 transition-colors relative">
+    <div ref={containerRef} data-link-source={linkSource ?? undefined} data-link-count={data.links.length} className="w-full h-full flex items-center justify-center overflow-hidden bg-slate-50 dark:bg-slate-900 transition-colors relative">
        {notes.length === 0 && (
          <div className="absolute text-slate-400">No notes to visualize</div>
        )}
@@ -190,3 +181,26 @@ export const GraphView = ({ notes, currentId, onNodeClick, theme }: GraphViewPro
     </div>
   );
 };
+
+/** Edges between the given notes: SQL first, then the parse-everything fallback. */
+async function loadGraphLinks(notes: CloudItemMeta[]): Promise<{ links: GraphLink[]; source: 'sql' | 'parsed' }> {
+  const ids = new Set(notes.map(n => n.id));
+  const indexed = await LocalIndex.graphLinks();
+  const fromSql = (indexed ?? []).filter(l => ids.has(l.source) && ids.has(l.target));
+  if (fromSql.length > 0) return { links: fromSql, source: 'sql' };
+
+  let bodies = new Map<string, string>();
+  let backlinks: { key: string; value: BacklinkEntry[] }[] = [];
+  try {
+    const cached = await getAllCachedNotes();
+    bodies = new Map([...cached].map(([id, note]) => [id, note?.content || '']));
+  } catch (e) {
+    console.error('Failed to read note bodies for graph:', e);
+  }
+  try {
+    backlinks = await db.getAll<BacklinkEntry[]>(STORE_BACKLINKS);
+  } catch (e) {
+    console.error('Failed to fetch backlinks for graph:', e);
+  }
+  return { links: buildGraphLinks(notes, bodies, backlinks), source: 'parsed' };
+}

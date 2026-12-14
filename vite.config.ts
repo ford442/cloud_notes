@@ -40,4 +40,13 @@ export default defineConfig({
   ],
   server: { headers: isolationHeaders },
   preview: { headers: isolationHeaders },
+  // Vite's dependency scan does not crawl workers, so packages only a worker
+  // imports are found on first use and the dev server reloads the page then.
+  // Transformers.js (ai.worker.ts) is pre-bundled up front instead. wa-sqlite
+  // (localdb.worker.ts) is already ESM and loads its .wasm through a `?url`
+  // asset, so it is served as-is.
+  optimizeDeps: {
+    include: ['@xenova/transformers'],
+    exclude: ['wa-sqlite'],
+  },
 })

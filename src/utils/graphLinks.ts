@@ -3,25 +3,45 @@
 import type { CloudItemMeta } from '../services/api';
 
 /**
- * Raw link targets in a note body: Markdown `[text](target)` links that are not
- * external, `data-id`/`href` attributes of rendered wiki/note links, and
- * `[[Target]]` / `[[Target|alias]]` wiki syntax.
+ * How a link was written: `markdown` is `[text](target)`, `mention` is a
+ * rendered note link (`data-id` / `internal-wiki-link` href), `wiki` is
+ * `[[Target]]` or `[[Target|alias]]`.
  */
-export function extractLinkTargets(content: string): string[] {
+export type LinkKind = 'markdown' | 'mention' | 'wiki';
+
+export interface ExtractedLink {
+  target: string;
+  kind: LinkKind;
+}
+
+/**
+ * Internal links in a note body, each once per (target, kind): Markdown links
+ * that are not external, `data-id`/`href` attributes of rendered wiki/note
+ * links, and `[[Target]]` / `[[Target|alias]]` wiki syntax.
+ */
+export function extractLinks(content: string): ExtractedLink[] {
   if (!content) return [];
-  const out = new Set<string>();
+  const out = new Map<string, ExtractedLink>();
+  const add = (target: string, kind: LinkKind) => {
+    if (target) out.set(`${kind}\u0000${target}`, { target, kind });
+  };
   const isExternal = (t: string) => /^[a-z][a-z0-9+.-]*:/i.test(t) || t.startsWith('#') || t.startsWith('/');
 
   for (const m of content.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
-    if (!isExternal(m[1])) out.add(safeDecode(m[1]));
+    if (!isExternal(m[1])) add(safeDecode(m[1]), 'markdown');
   }
-  for (const m of content.matchAll(/\bdata-id=["']([^"']+)["']/g)) out.add(m[1]);
+  for (const m of content.matchAll(/\bdata-id=["']([^"']+)["']/g)) add(m[1], 'mention');
   for (const m of content.matchAll(/class=["'][^"']*internal-wiki-link[^"']*["'][^>]*\bhref=["']([^"']+)["']/g)) {
-    if (!isExternal(m[1])) out.add(safeDecode(m[1]));
+    if (!isExternal(m[1])) add(safeDecode(m[1]), 'mention');
   }
-  for (const m of content.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)) out.add(m[1].trim());
+  for (const m of content.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)) add(m[1].trim(), 'wiki');
 
-  return [...out].filter(Boolean);
+  return [...out.values()];
+}
+
+/** The distinct targets of `extractLinks`. */
+export function extractLinkTargets(content: string): string[] {
+  return [...new Set(extractLinks(content).map(l => l.target))];
 }
 
 function safeDecode(s: string): string {

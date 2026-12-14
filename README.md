@@ -66,6 +66,11 @@ Everything is offline-first: reads come from IndexedDB first, writes are applied
 optimistically and queued as pending operations, and the queue is replayed when the
 browser comes back online or the sync control in the sidebar is used.
 
+Alongside the cache, a local SQLite database (WASM, in a worker) indexes each note's blocks
+(headings, list items, tasks, code…) and the links between notes; the graph view and Linked
+References read from it. It is rebuilt from the cache whenever it is missing or stale. See
+[`docs/local-db.md`](docs/local-db.md).
+
 ### LocalStorage keys
 
 | Key | Purpose |
@@ -75,6 +80,7 @@ browser comes back online or the sync control in the sidebar is used.
 | `webhook_secret` | HMAC secret for webhook signatures (`X-Signature-256`) |
 | `author_name` | Default author name on saved notes |
 | `cloud_notes_encryption_key` | Auto-generated encryption password |
+| `cloud_notes_local_index` | `off` disables the local SQLite index (features fall back to parsing) |
 
 Web Crypto requires a secure context, so the app must be served over HTTPS or from
 `localhost`/`127.0.0.1`.
@@ -89,9 +95,10 @@ CI already does this in `.github/workflows/ci.yml`.
 
 The suite is hermetic: `e2e/fixtures.ts` intercepts every request to the VPS notes host
 and to Google Cloud Storage and serves them from an in-memory store, so the tests need no
-credentials and no outbound network access. Ten smokes cover the app shell and rich
+credentials and no outbound network access. The smokes cover the app shell and rich
 editor, listing notes, create/save, the command palette, sync success and failure toasts,
-the AES-GCM encrypt/decrypt round trip, the effects media panel, RAG chat, and graph view.
+the AES-GCM encrypt/decrypt round trip, the effects media panel, RAG chat, graph view,
+offline create, sync conflicts, and the local SQLite index (`e2e/local-index.spec.ts`).
 
 ```bash
 npm test                                  # against the dev server
