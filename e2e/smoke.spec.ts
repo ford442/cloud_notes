@@ -71,6 +71,21 @@ test('creating and saving a note writes it to the notes host', async ({ app, bac
   );
 });
 
+test('after a reload the editor never shows a body without its title', async ({ app }) => {
+  // An unsaved note lives in the shared 'draft' Yjs doc, which y-indexeddb persists.
+  await app.getByRole('button', { name: '+ New' }).click();
+  const editor = app.locator('.ProseMirror').first();
+  await editor.click();
+  await app.keyboard.type('Draft body that must not outlive its note.');
+  await expect(editor).toContainText('Draft body that must not outlive its note.');
+  await app.waitForTimeout(500); // let y-indexeddb flush the update
+
+  await app.reload();
+  await expect(app.getByPlaceholder('Note Title...')).toHaveValue('');
+  await expect(app.locator('.ProseMirror').first()).toBeVisible();
+  await expect(app.locator('.ProseMirror').first()).not.toContainText('Draft body that must not');
+});
+
 test('command palette opens on Cmd/Ctrl+K and filters', async ({ app }) => {
   await app.locator('body').click();
   await app.keyboard.press('ControlOrMeta+k');
