@@ -116,16 +116,36 @@ const BlockEditorInner = ({ noteId, value, onChange, availableNotes = [], onNavi
   const undoManagerRef = useRef<Y.UndoManager | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    let persistence: IndexeddbPersistence | null = null;
     const doc = new Y.Doc();
-    const persistence = new IndexeddbPersistence(noteId, doc);
     const um = new Y.UndoManager(doc.getXmlFragment('default'));
-
-    setYdoc(doc);
-    setProvider(persistence);
     undoManagerRef.current = um;
 
+    let started = false;
+    const start = () => {
+      if (cancelled || started) return;
+      started = true;
+      persistence = new IndexeddbPersistence(noteId, doc);
+      setYdoc(doc);
+      setProvider(persistence);
+    };
+
+    if (noteId === 'draft') {
+      // 'draft' is shared by every unsaved note and has no title/id to go with it,
+      // so a persisted draft would resurrect a stale body (e.g. after a reload).
+      // Always start it blank; the editor is hydrated from `value` instead.
+      setYdoc(null);
+      setProvider(null);
+      const req = indexedDB.deleteDatabase(noteId);
+      req.onsuccess = req.onerror = req.onblocked = start; // `started` guards repeats
+    } else {
+      start();
+    }
+
     return () => {
-      persistence.destroy();
+      cancelled = true;
+      persistence?.destroy();
       doc.destroy();
       um.destroy();
       undoManagerRef.current = null;

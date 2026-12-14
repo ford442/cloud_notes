@@ -123,13 +123,13 @@ There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e
 - `e2e/local-index.spec.ts` — 4 smokes for the local SQLite index: BlockBridge round trip,
   blocks/links persisting across a reload, Linked References from SQL (`[[Title]]`), and graph
   edges from SQL vs. the parsing fallback (`cloud_notes_local_index = "off"`).
-- `e2e/smoke.spec.ts` — 22 smokes: app shell + rich editor mount, note list from the VPS,
+- `e2e/smoke.spec.ts` — 23 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
   toast, AES-GCM encrypt/decrypt round trip, palette per-note Encrypt/Decrypt, legacy
   `---ENCRYPTED_V1---` note decrypt, effects media panel, RAG chat (`Cmd/Ctrl+J`),
   graph view, offline create → reconnect without duplicates, writes to the exact object
   name, a queued delete surviving Sync with VPS, the sync conflict merge dialog (merge and dismiss),
-  graph edges from note-body links, and toolbar Flashcards/Library buttons.
+  graph edges from note-body links, toolbar Flashcards/Library buttons, and an unsaved draft not outliving a reload.
 - `e2e/fixtures.ts` — mocks the VPS notes host and the Google Cloud Storage JSON API so the
   suite is hermetic (`backend.failWith` / `backend.failRequest` inject server errors): no credentials, no outbound network. **Keep new smokes that way** —
   extend the mocks rather than reaching for the real services.
