@@ -26,8 +26,10 @@ import {
   updateNote,
 } from './notes/repository';
 import { syncWithVps } from './notes/vpsSync';
+import { deferConflict, resolveConflict } from './notes/conflicts';
 
-export type { Note, CloudItemMeta, NotesListResult, SyncResult } from './notes/types';
+export type { Note, CloudItemMeta, NotesListResult, SyncResult, SyncConflict } from './notes/types';
+export type { ConflictChoice } from './notes/conflicts';
 export { resolveAndSaveNote } from './notes/vpsSync';
 export { NOTE_ID_REMAPPED_EVENT, type NoteIdRemappedDetail } from './notes/replay';
 
@@ -55,6 +57,8 @@ export const StorageService = {
   // Queue and reconciliation
   syncPending: replayPendingOps,
   syncWithVps,
+  resolveConflict,
+  deferConflict,
 
   // Raw named-object access
   listNamedNotes: namedNotes.list,

@@ -74,6 +74,21 @@ export interface SyncResult {
   pushed: number;
   conflicts: number;
   errors: string[];
+  /** Divergent notes left for the user to resolve; local copies are untouched. */
+  conflictDetails?: SyncConflict[];
+}
+
+/** A note both sides edited since the last sync. */
+export interface SyncConflict {
+  id: string;
+  title: string;
+  localContent: string;
+  remoteContent: string;
+  /** Best-effort common ancestor from local history; absent means two-way. */
+  baseContent?: string;
+  localUpdatedAt?: string;
+  remoteUpdatedAt: string;
+  lastSyncedAt?: number;
 }
 
 export interface NotesListResult {

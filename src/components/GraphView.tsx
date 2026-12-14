@@ -3,6 +3,8 @@ import ForceGraph2D from 'react-force-graph-2d';
 import type { CloudItemMeta } from '../services/api';
 import { db, STORE_BACKLINKS } from '../utils/db';
 import type { BacklinkEntry } from '../services/BacklinkService';
+import { getAllCachedNotes } from '../services/notes/cache';
+import { buildGraphLinks } from '../utils/graphLinks';
 
 interface GraphViewProps {
   notes: CloudItemMeta[];
@@ -61,50 +63,22 @@ export const GraphView = ({ notes, currentId, onNodeClick, theme }: GraphViewPro
         };
       });
 
-      const links: { source: string; target: string }[] = [];
-      const nodeIds = new Set(nodes.map(n => n.id));
-
-      // 1. Fallback / Legacy Links from note.description
-      notes.forEach(note => {
-        const parts = (note.description || '').split(' ::: ');
-        // Format: Subject ::: Section ::: Tags ::: Link1|Link2
-        if (parts.length >= 4) {
-          const linksStr = parts[3];
-          if (linksStr) {
-            const targetIds = linksStr.split('|');
-            targetIds.forEach(targetId => {
-              if (nodeIds.has(targetId) && targetId !== note.id) {
-                links.push({ source: note.id, target: targetId });
-              }
-            });
-          }
-        }
-      });
-
-      // 2. Fetch the real relationships from STORE_BACKLINKS
+      // Edges come from what note bodies link to (and the backlink index), so
+      // they stay right when the packed description is stale.
+      let bodies = new Map<string, string>();
+      let backlinks: { key: string; value: BacklinkEntry[] }[] = [];
       try {
-        const allBacklinks = await db.getAll<BacklinkEntry[]>(STORE_BACKLINKS);
-
-        // STORE_BACKLINKS stores: key -> targetId, value -> array of { sourceId, sourceName }
-        allBacklinks.forEach(item => {
-          const targetId = item.key;
-          const entries = item.value;
-
-          if (entries && nodeIds.has(targetId)) {
-            entries.forEach(entry => {
-              if (nodeIds.has(entry.sourceId) && entry.sourceId !== targetId) {
-                // Ensure no duplicate link is added
-                const linkExists = links.some(l => l.source === entry.sourceId && l.target === targetId);
-                if (!linkExists) {
-                  links.push({ source: entry.sourceId, target: targetId });
-                }
-              }
-            });
-          }
-        });
+        const cached = await getAllCachedNotes();
+        bodies = new Map([...cached].map(([id, note]) => [id, note?.content || '']));
+      } catch (e) {
+        console.error('Failed to read note bodies for graph:', e);
+      }
+      try {
+        backlinks = await db.getAll<BacklinkEntry[]>(STORE_BACKLINKS);
       } catch (e) {
         console.error('Failed to fetch backlinks for graph:', e);
       }
+      const links = buildGraphLinks(notes, bodies, backlinks);
 
       if (ignore) return;
 

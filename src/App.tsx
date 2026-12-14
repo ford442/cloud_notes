@@ -22,6 +22,8 @@ import { AppHeader } from './app/AppHeader'
 import { AppFooter } from './app/AppFooter'
 import { AppEditors } from './app/AppEditors'
 import { ChatModal } from './components/ChatModal'
+import { ConflictDialog } from './components/ConflictDialog'
+import type { SyncConflict, ConflictChoice } from './services/api'
 
 // Initialize Core Plugins once
 PluginRegistry.registerAll(CorePlugins);
@@ -42,6 +44,7 @@ function AppWrapper() {
 function App() {
   const { addToast } = useToast()
   const [notes, setNotes] = useState<CloudItemMeta[]>([])
+  const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([])
   const notesRef = useRef(notes)
   notesRef.current = notes
 
@@ -429,11 +432,48 @@ function App() {
       // Refresh sidebar list after sync
       const fresh = await StorageService.getCachedNotes();
       setNotes(fresh);
+      if (res.conflictDetails?.length) setSyncConflicts(res.conflictDetails);
       return res;
     } catch (e) {
       addToast('Sync failed unexpectedly', 'error');
       console.error(e);
       return { pulled: 0, pushed: 0, errors: ['Unexpected error'] };
+    }
+  };
+
+  const afterConflictChange = async (ids: string[]) => {
+    setNotes(await StorageService.getCachedNotes());
+    if (selectedId && ids.includes(selectedId)) {
+      const fresh = await StorageService.getCachedNote(selectedId);
+      if (fresh) {
+        setCurrentNote(fresh);
+        lastSavedNoteRef.current = fresh;
+      }
+    }
+  };
+
+  const handleResolveConflict = async (conflict: SyncConflict, choice: ConflictChoice) => {
+    try {
+      await StorageService.resolveConflict(conflict, choice);
+      setSyncConflicts(prev => prev.filter(c => c.id !== conflict.id));
+      await afterConflictChange([conflict.id]);
+      addToast(`Resolved conflict in "${conflict.title}"`, 'success');
+    } catch (e) {
+      console.error(e);
+      addToast(`Could not resolve "${conflict.title}": ${e instanceof Error ? e.message : e}`, 'error');
+    }
+  };
+
+  const handleDismissConflicts = async () => {
+    const remaining = syncConflicts;
+    setSyncConflicts([]);
+    try {
+      for (const c of remaining) await StorageService.deferConflict(c);
+      await afterConflictChange(remaining.map(c => c.id));
+      addToast(`Kept ${remaining.length} conflict ${remaining.length === 1 ? 'copy' : 'copies'} for later`, 'info');
+    } catch (e) {
+      console.error(e);
+      addToast('Failed to save conflict copies', 'error');
     }
   };
 
@@ -631,6 +671,12 @@ function App() {
           />
         </div>
 
+        <ConflictDialog
+          conflicts={syncConflicts}
+          onResolve={handleResolveConflict}
+          onDismiss={handleDismissConflicts}
+        />
+
         {/* Local RAG Chat Modal Overlay */}
         <ChatModal
           isOpen={isChatOpen}
@@ -660,6 +706,7 @@ function App() {
             onDelete={() => handleDelete()}
             onSummarize={handleSummarize}
             onOpenHistory={() => setIsHistoryOpen(true)}
+            dueFlashcardsCount={dueFlashcardsCount}
           />
 
           <AppEditors
