@@ -384,3 +384,87 @@ test('a queued delete is not resurrected by Sync with VPS', async ({ app, backen
     .toBe(false);
   await expect(sidebarNotes(app, 'doomed-note')).toHaveCount(0);
 });
+
+/** Writes a note straight into the app's IndexedDB content store. */
+async function putCachedNote(app: Page, note: Record<string, unknown>) {
+  await app.evaluate(
+    (n) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('cloud_notes_db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction('notes_content', 'readwrite');
+          tx.objectStore('notes_content').put(n, n.id as string);
+          tx.oncomplete = () => { req.result.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    note,
+  );
+}
+
+test('a divergent sync conflict opens the merge dialog and saves a merged body', async ({ app, backend }) => {
+  const lastSync = Date.parse('2026-01-01T00:00:00.000Z');
+  backend.seed({ name: 'clash', content: 'shared\nserver line\n', updated_at: '2026-02-01T00:00:00.000Z' });
+  await putCachedNote(app, {
+    id: 'clash', title: 'clash', content: 'shared\nlocal line\n',
+    subject: 'General', section: 'Inbox', tags: '',
+    updatedAt: '2026-01-15T00:00:00.000Z', lastSyncedAt: lastSync,
+  });
+
+  await app.getByTitle('Sync with VPS').click();
+  // The existing toast still reports the count.
+  await expect(toast(app, /1 conflicts/).first()).toBeVisible({ timeout: 20_000 });
+  const dialog = app.getByRole('dialog', { name: 'Resolve sync conflict' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('conflict-hunk')).toHaveCount(1);
+
+  await dialog.getByLabel('Keep both').check();
+  await expect(dialog.getByLabel('Merged result')).toHaveValue('shared\nlocal line\nserver line\n');
+  await dialog.getByRole('button', { name: 'Save merge' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => backend.notes.get('clash')?.content).toBe('shared\nlocal line\nserver line\n');
+  // No conflict copy was forked for a resolved conflict.
+  expect([...backend.notes.keys()].some(k => k.includes('-conflict-'))).toBe(false);
+});
+
+test('dismissing the conflict dialog keeps a local conflict copy', async ({ app, backend }) => {
+  backend.seed({ name: 'clash2', content: 'server', updated_at: '2026-02-01T00:00:00.000Z' });
+  await putCachedNote(app, {
+    id: 'clash2', title: 'clash2', content: 'mine',
+    subject: 'General', section: 'Inbox', tags: '',
+    updatedAt: '2026-01-15T00:00:00.000Z', lastSyncedAt: Date.parse('2026-01-01T00:00:00.000Z'),
+  });
+  await app.getByTitle('Sync with VPS').click();
+  const dialog = app.getByRole('dialog', { name: 'Resolve sync conflict' });
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Decide later' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(sidebarNotes(app, /Conflict copy/)).toHaveCount(1);
+});
+
+test('graph edges come from wiki-links in note bodies, not only the packed description', async ({ app }) => {
+  const links = await app.evaluate(async () => {
+    const mod = await import('/src/utils/graphLinks.ts' as string);
+    const notes = [
+      { id: 'a', name: 'Alpha', description: 'S ::: Inbox ::: ::: ' },
+      { id: 'b', name: 'Beta', description: 'S ::: Inbox ::: ::: ' },
+      { id: 'c', name: 'Gamma', description: 'S ::: Inbox ::: ::: ' },
+    ];
+    const bodies = new Map([
+      ['a', 'see [[Beta]] and [Gamma](c) and [web](https://x.y)'],
+      ['b', '<a class="internal-wiki-link" data-id="c" href="c">Gamma</a>'],
+    ]);
+    return mod.buildGraphLinks(notes, bodies, []);
+  });
+  expect(links.map((l: { source: string; target: string }) => `${l.source}->${l.target}`).sort())
+    .toEqual(['a->b', 'a->c', 'b->c']);
+});
+
+test('flashcards and library browser are reachable from the toolbar', async ({ app }) => {
+  await app.getByRole('button', { name: /Flashcards/ }).first().click();
+  await expect(app.getByRole('button', { name: /Library/ }).first()).toBeVisible();
+  await app.getByRole('button', { name: 'Rich', exact: true }).click();
+  await app.getByRole('button', { name: /📚 Library/ }).click();
+  await expect(app.getByRole('button', { name: 'Rich', exact: true })).toBeHidden();
+});

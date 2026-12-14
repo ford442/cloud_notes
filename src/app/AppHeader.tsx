@@ -18,6 +18,7 @@ interface AppHeaderProps {
   onDelete: () => void;
   onSummarize: () => void;
   onOpenHistory: () => void;
+  dueFlashcardsCount?: number;
 }
 
 export function AppHeader({
@@ -37,6 +38,7 @@ export function AppHeader({
   onDelete,
   onSummarize,
   onOpenHistory,
+  dueFlashcardsCount = 0,
 }: AppHeaderProps) {
   return (
     <div
@@ -183,6 +185,28 @@ export function AppHeader({
               }`}
             >
               🖼️ Textures
+            </button>
+            <button
+              onClick={() => setEditorMode('flashcards')}
+              title="Review flashcards"
+              className={`px-3 py-2 rounded-lg transition-all ${
+                editorMode === 'flashcards'
+                  ? 'bg-white dark:bg-slate-600 shadow-sm text-slate-900 dark:text-white font-semibold'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              🃏 Flashcards{dueFlashcardsCount > 0 ? ` (${dueFlashcardsCount})` : ''}
+            </button>
+            <button
+              onClick={() => setEditorMode('library-browser')}
+              title="Browse the cloud library"
+              className={`px-3 py-2 rounded-lg transition-all ${
+                editorMode === 'library-browser'
+                  ? 'bg-white dark:bg-slate-600 shadow-sm text-slate-900 dark:text-white font-semibold'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              📚 Library
             </button>
             <button
               onClick={() => setEditorMode('effects-media')}

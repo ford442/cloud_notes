@@ -19,6 +19,7 @@ import { notesRest } from './network';
 import { enqueue, getIdRemap, pendingNoteIds } from './pendingOps';
 import { replayPendingOps } from './replay';
 import { isTempId } from './types';
+import { findBaseContent } from './conflicts';
 import type { CloudItemMeta, Note, SyncResult } from './types';
 
 const SYNC_CONFLICT_TOLERANCE_MS = 5000;
@@ -149,7 +150,20 @@ export async function syncWithVps(onProgress?: (message: string) => void): Promi
           };
 
           if (localNote && hasLocalChanges && hasServerChanges && remote.content !== localNote.content) {
+            // Leave the local note alone and let the user choose; the dialog's
+            // dismiss path still forks a `-conflict-` backup.
             result.conflicts++;
+            (result.conflictDetails ??= []).push({
+              id: name,
+              title: localNote.title || remote.title || name,
+              localContent: localNote.content,
+              remoteContent: remote.content,
+              baseContent: await findBaseContent(name, localNote.lastSyncedAt),
+              localUpdatedAt: localNote.updatedAt,
+              remoteUpdatedAt: remote.updated_at,
+              lastSyncedAt: localNote.lastSyncedAt,
+            });
+            continue;
           }
           await resolveAndSaveNote(updatedNote, new Date(lastSync).toISOString());
 

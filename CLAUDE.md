@@ -34,7 +34,8 @@ npx eslint src/components/MyComponent.tsx
      client, the single source of truth), `webhook.ts` (signed fire-and-forget change
      notifications, never a write path), `cache.ts` (IndexedDB), `pendingOps.ts` + `replay.ts`
      (offline queue), `listing.ts` (notes list), `repository.ts` (reads/optimistic writes),
-     `vpsSync.ts` (`syncWithVps`). See `storage-migration.md` for the contract.
+     `vpsSync.ts` (`syncWithVps`), `conflicts.ts` (resolve/defer divergent notes that sync
+     reports in `SyncResult.conflictDetails`; `ConflictDialog.tsx` is the UI, `utils/merge.ts` the hunks). See `storage-migration.md` for the contract.
    - `ai.ts` / `ai.worker.ts` — Client-side AI via `@xenova/transformers` (summarization, tagging, embeddings, transcription) in a Web Worker
    - `semantic.ts` — Semantic search indexing
    - `plugin.ts` (PluginRegistry) — Plugin registration and lifecycle management
@@ -101,12 +102,13 @@ There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e
 - On a fresh machine, install the browser once with
   `npx playwright install --with-deps chromium`. CI already does this in
   `.github/workflows/ci.yml`.
-- `e2e/smoke.spec.ts` — 17 smokes: app shell + rich editor mount, note list from the VPS,
+- `e2e/smoke.spec.ts` — 22 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
   toast, AES-GCM encrypt/decrypt round trip, palette per-note Encrypt/Decrypt, legacy
   `---ENCRYPTED_V1---` note decrypt, effects media panel, RAG chat (`Cmd/Ctrl+J`),
   graph view, offline create → reconnect without duplicates, writes to the exact object
-  name, and a queued delete surviving Sync with VPS.
+  name, a queued delete surviving Sync with VPS, the sync conflict merge dialog (merge and dismiss),
+  graph edges from note-body links, and toolbar Flashcards/Library buttons.
 - `e2e/fixtures.ts` — mocks the VPS notes host and the Google Cloud Storage JSON API so the
   suite is hermetic (`backend.failWith` / `backend.failRequest` inject server errors): no credentials, no outbound network. **Keep new smokes that way** —
   extend the mocks rather than reaching for the real services.
