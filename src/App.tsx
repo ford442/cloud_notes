@@ -317,6 +317,8 @@ function App() {
     try {
       await StorageService.deleteNote(targetId);
       addToast("Note deleted", "success");
+      // Drop it from the visible list immediately; refreshList may return a stale list.
+      setNotes(prev => prev.filter(n => n.id !== targetId));
       if (selectedId === targetId) {
         handleNew();
       }
