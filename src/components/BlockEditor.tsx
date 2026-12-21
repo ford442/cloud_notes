@@ -178,7 +178,9 @@ const BlockEditorInner = ({ noteId, value, onChange, availableNotes = [], onNavi
       ExcalidrawExtension,
       PromptSectionExtension,
       StarterKit.configure({
-        history: false, // Disabled because we use Yjs + custom undo manager
+        // v3 renamed `history` to `undoRedo`. Collaboration ships its own history and
+        // conflicts with UndoRedo, so turn it off whenever the Yjs doc is attached.
+        undoRedo: ydoc ? false : undefined,
         link: false, // Disable default Link so we can configure it separately without duplicate names
         codeBlock: false, // Disable default codeBlock to use lowlight instead
       }),
