@@ -248,7 +248,8 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
 
 ## Testing Strategy
 
-- **No unit test runner** (Jest/Vitest) is installed.
+- **`npm run test:unit`** runs Vitest (with fast-check) over `src/**/*.test.ts`: BlockBridge,
+  merge, encryption, metadata, serialization, links, offline replay and the SQLite schema.
 - **`npm test`** runs the Playwright smoke suite in `e2e/`. Playwright starts the dev
   server itself, so no second terminal is needed.
 - On a fresh machine, install the browser once with
@@ -260,10 +261,11 @@ npm run index-mods   # Runs python scripts/index_mods.py in ../contabo_storage_m
 - Current coverage (`e2e/smoke.spec.ts`): app shell + rich editor mount, note list from the
   VPS, create/save, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure toast,
   AES-GCM encrypt/decrypt round trip, effects media panel, RAG chat (`Cmd/Ctrl+J`), graph view,
-  offline create and sync conflicts. `e2e/local-index.spec.ts`: BlockBridge round trip, the
+  offline create and sync conflicts. `e2e/local-index.spec.ts`: the
   SQLite index surviving a reload, backlinks and graph edges read from SQL.
 - Run one smoke with `npx playwright test -g "command palette"`; run against the production
-  build with `E2E_USE_PREVIEW=1 E2E_PORT=4173 npm test`.
+  build with `E2E_USE_PREVIEW=1 E2E_PORT=4173 npm test`. Pages must not import `/src/...`;
+  use the DOM or the `--mode e2e` hook in `src/testHook.ts`.
 - `verification/verify_rag_chat.py` is the one remaining standalone Python/Playwright
   script. Start `npm run dev` first, then `python verification/verify_rag_chat.py`.
   Prefer adding new coverage to `e2e/` in TypeScript rather than new Python scripts.
@@ -313,7 +315,7 @@ DEPLOY_HOST=your.host DEPLOY_USER=deploy DEPLOY_PATH=/var/www/notes ./scripts/de
 
 ## Common Pitfalls for Agents
 
-1. **No unit test runner exists.** Verification is Playwright-only (`npm test`).
+1. **Put logic tests in Vitest** (`npm run test:unit`); keep Playwright for app behaviour.
 2. **Keep the smokes hermetic.** Never let a test depend on the real VPS or GCS being up;
    extend the mocks in `e2e/fixtures.ts` instead.
 3. **ESLint is intentionally permissive.** `any` is allowed; hooks rules are off.

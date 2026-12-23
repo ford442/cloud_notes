@@ -2,10 +2,9 @@ import type { Page } from '@playwright/test';
 import { test, expect, sidebarNotes } from './fixtures';
 
 /**
- * The local SQLite index (src/services/localdb) and BlockBridge
- * (src/utils/block-bridge.ts). Like the graph smoke in smoke.spec.ts, some of
- * these import app modules into the page, which the Vite dev server allows;
- * under the dev server that is the app's own module instance.
+ * The local SQLite index (src/services/localdb). Assertions use the DOM where
+ * there is something to see, and the VITE_E2E test hook (src/testHook.ts) for
+ * the index's contents. BlockBridge itself is covered by Vitest.
  */
 
 async function createNote(app: Page, title: string, body: string) {
@@ -17,68 +16,17 @@ async function createNote(app: Page, title: string, body: string) {
   await expect(sidebarNotes(app, title)).toHaveCount(1);
 }
 
-/** Calls one LocalIndex method in the page. */
+/** Calls one LocalIndex method in the page, through the test hook. */
 function localIndex(app: Page, method: string, ...args: unknown[]): Promise<any> {
   return app.evaluate(
     async ({ method, args }) => {
-      const { LocalIndex } = await import('/src/services/localdb/index.ts' as string);
-      return LocalIndex[method](...args);
+      const hook = (window as any).__cloudNotesTest;
+      if (!hook) throw new Error('No test hook: is the server running in Vite `--mode e2e`?');
+      return hook.LocalIndex[method](...args);
     },
     { method, args },
   );
 }
-
-test('BlockBridge splits Markdown into blocks and joins them back byte for byte', async ({ app }) => {
-  const result = await app.evaluate(async () => {
-    const bridge = await import('/src/utils/block-bridge.ts' as string);
-    const md = [
-      '# Plan',
-      '',
-      'Intro with [[Beta]] and [Gamma](gamma).',
-      '',
-      '- [ ] write tests',
-      '  - [x] nested done',
-      '- plain item',
-      '',
-      '1. first',
-      '2. second',
-      '',
-      '```ts',
-      'const x = 1;',
-      '```',
-      '',
-    ].join('\n');
-    const blocks = bridge.markdownToBlocks(md, 'n');
-    const task = blocks.find((b: any) => b.type === 'task' && !b.props.checked);
-    return {
-      roundTrip: bridge.blocksToMarkdown(blocks) === md,
-      shape: blocks.map((b: any) => {
-        const box = b.type === 'task' ? (b.props.checked ? '[x]' : '[ ]') : '';
-        return `${'  '.repeat(b.depth)}${b.type}${box}:${b.text}`;
-      }),
-      toggled: bridge.blocksToMarkdown(bridge.setTaskChecked(blocks, task.id, true)),
-      expected: md.replace('- [ ] write tests', '- [x] write tests'),
-      crlf: bridge.blocksToMarkdown(bridge.markdownToBlocks('# A\r\n\r\n- [ ] b\r\n', 'n')) === '# A\r\n\r\n- [ ] b\r\n',
-    };
-  });
-
-  expect(result.roundTrip).toBe(true);
-  expect(result.crlf).toBe(true);
-  expect(result.shape).toEqual([
-    'heading:Plan',
-    'paragraph:Intro with [[Beta]] and [Gamma](gamma).',
-    'list:',
-    '  task[ ]:write tests',
-    '    list:',
-    '      task[x]:nested done',
-    '  list_item:plain item',
-    'list:',
-    '  list_item:first',
-    '  list_item:second',
-    'code:const x = 1;',
-  ]);
-  expect(result.toggled).toBe(result.expected);
-});
 
 test('the local SQLite index stores blocks and links and survives a reload', async ({ app }) => {
   await createNote(app, 'Beta', 'Target note.');

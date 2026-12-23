@@ -30,6 +30,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unit tests
+        run: npm run test:unit
+
       - name: Typecheck & build
         run: npm run build
 
@@ -40,8 +43,20 @@ jobs:
           path: dist/
           retention-days: 7
 
+      # The same build plus the test hook, for the preview smokes. Never deployed.
+      - name: Build for e2e
+        run: npm run build:e2e
+
+      - name: Upload dist-e2e
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-e2e
+          path: dist-e2e/
+          retention-days: 1
+
   e2e:
     name: Playwright smokes
+    needs: lint-and-build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +73,21 @@ jobs:
 
       # The smokes mock the VPS notes host and the GCS bucket (see
       # e2e/fixtures.ts), so no secrets or outbound network access are needed.
-      - name: Run smokes
+      - name: Run smokes (dev server)
         run: npm test
+
+      - name: Download dist-e2e
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-e2e
+          path: dist-e2e/
+
+      - name: Run smokes (production build)
+        run: npm test
+        env:
+          E2E_USE_PREVIEW: '1'
+          E2E_SKIP_BUILD: '1'
+          E2E_PORT: '4173'
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

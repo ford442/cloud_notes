@@ -17,8 +17,13 @@ export async function getPendingOps(): Promise<StoredOp[]> {
   return ops.sort((a, b) => a.value.timestamp - b.value.timestamp);
 }
 
+let lastTimestamp = 0;
+
 export async function enqueue(op: Omit<PendingOp, 'id' | 'timestamp'>): Promise<PendingOp> {
-  const full: PendingOp = { ...op, id: crypto.randomUUID(), timestamp: Date.now() };
+  // Strictly increasing: the timestamp is the replay order, and two ops in the
+  // same millisecond would otherwise sort by their random ids.
+  lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
+  const full: PendingOp = { ...op, id: crypto.randomUUID(), timestamp: lastTimestamp };
   await db.set(STORE_PENDING_OPS, `${full.timestamp}-${full.id}`, full);
   return full;
 }

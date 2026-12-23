@@ -38,6 +38,7 @@ npm run dev          # http://localhost:5173
 | `npm run build` | Typechecks `src/`, `vite.config.ts` and `e2e/`, then builds to `dist/` |
 | `npm run lint` | ESLint over all `.ts`/`.tsx` |
 | `npm run preview` | Serve the production build from `dist/` |
+| `npm run test:unit` | Vitest unit and property tests |
 | `npm test` | Playwright smoke suite (see below) |
 | `npm run test:ui` | Playwright's interactive UI mode |
 | `npm run index-mods` | Reindex mods via the sibling `contabo_storage_manager` checkout |
@@ -87,6 +88,8 @@ Web Crypto requires a secure context, so the app must be served over HTTPS or fr
 
 ## Testing
 
+`npm run test:unit` runs the Vitest unit and property tests (`src/**/*.test.ts`).
+
 `npm test` runs a Playwright smoke suite from `e2e/`. It boots the Vite dev server
 itself (via Playwright's `webServer`), so no separate terminal is needed.
 
@@ -99,6 +102,8 @@ credentials and no outbound network access. The smokes cover the app shell and r
 editor, listing notes, create/save, the command palette, sync success and failure toasts,
 the AES-GCM encrypt/decrypt round trip, the effects media panel, RAG chat, graph view,
 offline create, sync conflicts, and the local SQLite index (`e2e/local-index.spec.ts`).
+Both server modes use Vite's `e2e` mode, which adds a small test hook; production builds
+have none. The preview run builds into `dist-e2e/`.
 
 ```bash
 npm test                                  # against the dev server
@@ -112,10 +117,11 @@ Useful environment variables:
 |---|---|
 | `E2E_PORT` | Port for the test web server (default `5173`) |
 | `E2E_BASE_URL` | Point the suite at an already-running server |
-| `E2E_USE_PREVIEW` | `1` runs `npm run preview` instead of `npm run dev` |
+| `E2E_USE_PREVIEW` | `1` tests a production build (`dist-e2e/`) instead of the dev server |
+| `E2E_SKIP_BUILD` | `1` previews the existing `dist-e2e/` without rebuilding |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE` | Use a system Chromium instead of Playwright's download |
 
-There is no unit test runner. Beyond the smokes, `verification/verify_rag_chat.py` is a
+Beyond these, `verification/verify_rag_chat.py` is a
 standalone Python/Playwright script for the RAG chat flow; run `npm run dev` first, then
 `python verification/verify_rag_chat.py`.
 
@@ -171,8 +177,10 @@ every commit on `main` instead.
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on
 `main`:
 
-- **Lint & build** — `npm run lint`, `npm run build`, and uploads `dist/` as an artifact.
-- **Playwright smokes** — installs Chromium and runs `npm test`, uploading the HTML report.
+- **Lint & build** — `npm run lint`, `npm run test:unit`, `npm run build`, and uploads
+  `dist/` (plus `dist-e2e/` for the smokes) as artifacts.
+- **Playwright smokes** — installs Chromium and runs `npm test` against the dev server and
+  then the built app.
 
 ## Architecture
 
