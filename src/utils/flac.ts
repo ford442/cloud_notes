@@ -1,3 +1,5 @@
+import { getVpsBaseUrl } from '../services/baseUrl';
+
 export interface Song {
   id: string;
   title: string;
@@ -42,5 +44,5 @@ export function normalizeFlacApiUrl(rawUrl: string): string {
 export function getFlacApiUrl(): string {
   const saved = localStorage.getItem('flac_api_url');
   if (saved) return normalizeFlacApiUrl(saved);
-  return normalizeFlacApiUrl(localStorage.getItem('api_url') || 'https://storage.noahcohn.com');
+  return normalizeFlacApiUrl(getVpsBaseUrl());
 }

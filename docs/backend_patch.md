@@ -1,3 +1,5 @@
+> **Status (2026-12):** a proposed patch for the `contabo_storage_manager` backend, not this app; whether it was applied has not been checked.
+
 # Backend Patch for Enhanced Search
 
 This patch updates the `app.py` of the Contabo VPS `storage_manager` to support advanced search and filtering.

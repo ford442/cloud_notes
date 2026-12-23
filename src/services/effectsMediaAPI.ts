@@ -2,7 +2,7 @@
  * Effects Media API — ford442/image_video_effects GCS bucket integration
  *
  * Lists images/videos from the public GCS bucket (my-sd35-space-images-2025).
- * Uploads and deletes go through the VPS storage API (storage.noahcohn.com).
+ * Uploads and deletes go through the VPS storage API.
  */
 
 import { getVpsBaseUrl } from './vpsStorageAPI';

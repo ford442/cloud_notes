@@ -1,3 +1,5 @@
+> **Status (2026-12):** an idea backlog and roadmap, not a description of the current app.
+
 # Building the Ultimate Note-Taking App: Architecture & Feature Roadmap
 
 Since you have the API foundation, here's a strategic guide to elevate it from functional to indispensable. Focus on these pillars:

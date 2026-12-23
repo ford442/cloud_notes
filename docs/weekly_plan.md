@@ -1,3 +1,5 @@
+> **Status (2026-12):** historical. The REST API is now the source of truth and the webhook only a notification; see [`storage-migration.md`](../storage-migration.md).
+
 # Issues to Resolve
 
 ## ✅ DONE: Contabo Storage Manager Integration

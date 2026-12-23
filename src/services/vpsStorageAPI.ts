@@ -1,6 +1,6 @@
 /**
  * VPS Storage Adapter for contabo_storage_manager / rain_edit
- * Base URL: https://storage.noahcohn.com (configurable via localStorage 'api_url')
+ * Base URL: see getVpsBaseUrl() in baseUrl.ts
  *
  * Raw access to the `/api/notes/*` objects, for tools that work on objects
  * directly (settings re-encryption, migration). It shares the REST client the

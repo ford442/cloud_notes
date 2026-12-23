@@ -43,13 +43,16 @@ npm run dev          # http://localhost:5173
 | `npm run test:ui` | Playwright's interactive UI mode |
 | `npm run index-mods` | Reindex mods via the sibling `contabo_storage_manager` checkout |
 
+`npm run index-mods` (and `index-mods.sh`) only work with a `contabo_storage_manager`
+checkout, with its `venv`, next to this repository (`../contabo_storage_manager`).
+
 Lint a single file with `npx eslint src/components/MyComponent.tsx`.
 
 ## Sync
 
 Notes sync against the VPS notes host, **`https://storage.noahcohn.com`** by default.
-Override it at runtime by setting the `api_url` key in `localStorage`, or from the app's
-Settings modal.
+Set `VITE_API_URL` to change the default at build time. Override it at runtime by setting
+the `api_url` key in `localStorage`, or from the app's Settings modal.
 
 The endpoints `StorageService` (`src/services/api.ts`, implemented in `src/services/notes/`)
 uses. The REST endpoints are the single source of truth; the webhook is a notification sent

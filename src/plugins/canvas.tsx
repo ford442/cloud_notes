@@ -1,4 +1,3 @@
-import { exportToBlob } from '@excalidraw/excalidraw';
 import type { Plugin } from '../services/plugin';
 
 export const CanvasToolsPlugin: Plugin = {
@@ -161,6 +160,8 @@ export const CanvasToolsPlugin: Plugin = {
             return ctx.alert('Canvas is empty.');
           }
 
+          // Loaded on demand: a static import puts Excalidraw in the entry chunk.
+          const { exportToBlob } = await import('@excalidraw/excalidraw');
           const blob = await exportToBlob({
             elements,
             mimeType: 'image/png',
