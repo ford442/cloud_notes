@@ -124,6 +124,10 @@ standalone Python/Playwright script for the RAG chat flow; run `npm run dev` fir
 `npm run build` emits a fully static `dist/`. Vite is configured with `base: './'`, so the
 bundle works from any subdirectory on the host.
 
+[`public/.htaccess`](public/.htaccess) ships with the build and tells Apache to serve `.js`
+files as `text/javascript`. It needs `AllowOverride FileInfo` (or `All`) for the deploy
+directory; on another web server, set the MIME type in its own config.
+
 Uploading is handled by [`scripts/deploy.sh`](scripts/deploy.sh), which builds and then
 rsyncs `dist/` over SSH. Nothing is hardcoded — host, user, path and credentials all come
 from the environment:

@@ -483,3 +483,36 @@ test('flashcards and library browser are reachable from the toolbar', async ({ a
   await app.getByRole('button', { name: /📚 Library/ }).click();
   await expect(app.getByRole('button', { name: 'Rich', exact: true })).toBeHidden();
 });
+
+test('simple editor toolbar formats the selection and keeps native undo', async ({ app }) => {
+  await app.getByRole('button', { name: '+ New' }).click();
+  await app.getByRole('button', { name: 'Simple', exact: true }).click();
+  const body = app.getByPlaceholder('Start writing your note in Markdown...');
+  const toolbar = app.getByRole('toolbar', { name: 'Formatting' });
+
+  await body.fill('one\ntwo');
+  await body.selectText();
+  await toolbar.getByRole('button', { name: 'Bullet list' }).click();
+  await expect(body).toHaveValue('- one\n- two');
+  await toolbar.getByRole('button', { name: 'Numbered list' }).click();
+  await expect(body).toHaveValue('1. one\n2. two');
+  await body.press('ControlOrMeta+z');
+  await expect(body).toHaveValue('- one\n- two');
+
+  await body.fill('word');
+  await body.selectText();
+  await toolbar.getByRole('button', { name: 'Bold' }).click();
+  await toolbar.getByRole('button', { name: 'Italic' }).click();
+  await expect(body).toHaveValue('***word***');
+  await toolbar.getByRole('button', { name: 'Bold' }).click();
+  await expect(body).toHaveValue('*word*');
+  await toolbar.getByRole('button', { name: 'Italic' }).click();
+  await toolbar.getByRole('button', { name: 'Heading 2' }).click();
+  await expect(body).toHaveValue('## word');
+
+  await body.fill('site');
+  await body.selectText();
+  await toolbar.getByRole('button', { name: 'Link' }).click();
+  await body.pressSequentially('https://example.com');
+  await expect(body).toHaveValue('[site](https://example.com)');
+});
