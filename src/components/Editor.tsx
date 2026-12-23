@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { isLockedNote } from '../utils/encryption';
+import { insertLink, toggleInline, toggleLinePrefix, type TextEdit } from '../utils/markdownFormat';
 
 interface EditorProps {
   value: string;
@@ -22,6 +23,19 @@ const COMMANDS: SlashCommand[] = [
   { label: 'To-do List', insertText: () => '- [ ] ', icon: '☑️' },
   { label: 'Bullet List', insertText: () => '- ', icon: '•' },
   { label: 'Code Block', insertText: () => '```\n\n```', icon: '💻' },
+];
+
+type Formatter = (text: string, start: number, end: number) => TextEdit;
+
+const TOOLBAR: { label: string; icon: string; format: Formatter; className?: string }[] = [
+  { label: 'Bold', icon: 'B', format: (t, s, e) => toggleInline(t, s, e, '**'), className: 'font-bold' },
+  { label: 'Italic', icon: 'I', format: (t, s, e) => toggleInline(t, s, e, '*'), className: 'italic font-serif' },
+  { label: 'Heading 1', icon: 'H1', format: (t, s, e) => toggleLinePrefix(t, s, e, '# ') },
+  { label: 'Heading 2', icon: 'H2', format: (t, s, e) => toggleLinePrefix(t, s, e, '## ') },
+  { label: 'Heading 3', icon: 'H3', format: (t, s, e) => toggleLinePrefix(t, s, e, '### ') },
+  { label: 'Bullet list', icon: '• List', format: (t, s, e) => toggleLinePrefix(t, s, e, '- ') },
+  { label: 'Numbered list', icon: '1. List', format: (t, s, e) => toggleLinePrefix(t, s, e, '1. ') },
+  { label: 'Link', icon: '🔗', format: insertLink },
 ];
 
 export const Editor = ({ value, onChange }: EditorProps) => {
@@ -107,6 +121,26 @@ export const Editor = ({ value, onChange }: EditorProps) => {
     setSlashMenuOpen(false);
   };
 
+  const applyFormat = (format: Formatter) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const edit = format(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+
+    textarea.focus();
+    textarea.setSelectionRange(edit.from, edit.to);
+    // execCommand is deprecated, but it is the only way to edit a textarea and keep native
+    // undo. It fires the input event, so onChange runs as it does for typing.
+    const done = edit.insert
+      ? document.execCommand('insertText', false, edit.insert)
+      : document.execCommand('delete');
+    if (!done) {
+      textarea.setRangeText(edit.insert);
+      onChange(textarea.value);
+    }
+    textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    setSlashMenuOpen(false);
+  };
+
   if (isEncrypted) {
     return (
       <div className="w-full h-full flex items-center justify-center p-10 bg-slate-50 dark:bg-slate-900" data-testid="encrypted-screen">
@@ -145,6 +179,25 @@ export const Editor = ({ value, onChange }: EditorProps) => {
         >
           Preview
         </button>
+
+        {mode === 'write' && (
+          <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-1 ml-2 pl-3 border-l border-slate-200 dark:border-slate-700">
+            {TOOLBAR.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                title={item.label}
+                aria-label={item.label}
+                // Keep the textarea's focus and selection.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyFormat(item.format)}
+                className={`min-w-8 px-2 py-1.5 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${item.className ?? ''}`}
+              >
+                {item.icon}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Editor Content */}

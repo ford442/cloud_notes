@@ -1,0 +1,5 @@
+# Apache / LiteSpeed: serve JavaScript with the registered MIME type (RFC 9239).
+# Vite copies this file into dist/, so scripts/deploy.sh ships it with the build.
+<IfModule mod_mime.c>
+  AddType text/javascript .js .mjs
+</IfModule>
