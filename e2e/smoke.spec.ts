@@ -63,12 +63,10 @@ test('creating and saving a note writes it to the notes host', async ({ app, bac
 
   await app.getByRole('button', { name: 'Save Note' }).click();
 
+  // Poll on the content: the note may be created before its body is written.
   await expect
-    .poll(() => [...backend.notes.keys()], { timeout: 15_000 })
-    .toContain('smoke-test-note');
-  expect(backend.notes.get('smoke-test-note')?.content).toContain(
-    'Body written by the smoke suite.',
-  );
+    .poll(() => backend.notes.get('smoke-test-note')?.content ?? '', { timeout: 15_000 })
+    .toContain('Body written by the smoke suite.');
 });
 
 test('after a reload the editor never shows a body without its title', async ({ app }) => {
@@ -193,6 +191,8 @@ test('palette Encrypt/Decrypt round-trips a note with a per-note password', asyn
   await editor.fill(secret);
   await app.getByRole('button', { name: 'Save Note' }).click();
   await expect.poll(() => backend.notes.size, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Wait for the app to finish the save too, not only for the server to get it.
+  await expect(toast(app, /created successfully/i).first()).toBeVisible();
 
   await runPaletteAction(app, 'Encrypt Note');
   await answerPrompt(app, 'hunter2');
@@ -458,22 +458,26 @@ test('dismissing the conflict dialog keeps a local conflict copy', async ({ app,
   await expect(sidebarNotes(app, /Conflict copy/)).toHaveCount(1);
 });
 
-test('graph edges come from wiki-links in note bodies, not only the packed description', async ({ app }) => {
-  const links = await app.evaluate(async () => {
-    const mod = await import('/src/utils/graphLinks.ts' as string);
-    const notes = [
-      { id: 'a', name: 'Alpha', description: 'S ::: Inbox ::: ::: ' },
-      { id: 'b', name: 'Beta', description: 'S ::: Inbox ::: ::: ' },
-      { id: 'c', name: 'Gamma', description: 'S ::: Inbox ::: ::: ' },
-    ];
-    const bodies = new Map([
-      ['a', 'see [[Beta]] and [Gamma](c) and [web](https://x.y)'],
-      ['b', '<a class="internal-wiki-link" data-id="c" href="c">Gamma</a>'],
-    ]);
-    return mod.buildGraphLinks(notes, bodies, []);
-  });
-  expect(links.map((l: { source: string; target: string }) => `${l.source}->${l.target}`).sort())
-    .toEqual(['a->b', 'a->c', 'b->c']);
+test('graph edges come from wiki-links in note bodies, not only the packed description', async ({ app, backend }) => {
+  // The SQLite index off, so the graph parses the cached bodies itself.
+  await app.evaluate(() => localStorage.setItem('cloud_notes_local_index', 'off'));
+  const bodies = {
+    alpha: 'see [[beta]] and [Gamma](gamma) and [web](https://x.y)',
+    beta: '<a class="internal-wiki-link" data-id="gamma" href="gamma">Gamma</a>',
+    gamma: 'no links',
+  };
+  for (const [name, content] of Object.entries(bodies)) {
+    backend.seed({ name, content, updated_at: '2026-01-01T00:00:00.000Z' });
+  }
+  await app.reload();
+  // Sync pulls the bodies into the cache; the mock's list carries no packed links.
+  await app.getByTitle('Sync with VPS').click();
+  await expect(toast(app, /synced|sync completed/i).first()).toBeVisible({ timeout: 20_000 });
+
+  await app.getByRole('button', { name: 'Graph', exact: true }).click();
+  const graph = app.locator('[data-link-source]');
+  await expect(graph).toHaveAttribute('data-link-source', 'parsed');
+  await expect(graph).toHaveAttribute('data-link-count', '3');
 });
 
 test('flashcards and library browser are reachable from the toolbar', async ({ app }) => {

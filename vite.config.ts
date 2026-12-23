@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -34,6 +35,10 @@ const isolationHeaders = crossOriginIsolated
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
+  // Unit tests (`npm run test:unit`). The Playwright specs in e2e/ are not Vitest's.
+  test: {
+    include: ['src/**/*.test.ts'],
+  },
   plugins: [
     react(),
     tailwindcss(),

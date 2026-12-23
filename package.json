@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && vite build",
+    "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && tsc -p tsconfig.test.json --noEmit && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "index-mods": "cd ../contabo_storage_manager && venv/bin/python scripts/index_mods.py",
     "test": "playwright test",
+    "test:unit": "vitest run",
     "test:ui": "playwright test --ui"
   },
   "dependencies": {
@@ -65,10 +67,13 @@
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^4.11.1",
     "globals": "^16.5.0",
     "playwright": "^1.62.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^4.1.12"
   }
 }

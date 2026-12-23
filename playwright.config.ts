@@ -4,8 +4,11 @@ const PORT = Number(process.env.E2E_PORT ?? 5173);
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
 // `npm test` runs the smokes against the Vite dev server. Set E2E_USE_PREVIEW=1 to
-// run them against the production build instead (`npm run build && npm run preview`).
+// run them against a production build instead. Both use Vite's `e2e` mode, which
+// registers the test hook (src/testHook.ts); the build goes to dist-e2e/, never
+// to the deployable dist/. E2E_SKIP_BUILD=1 previews an existing dist-e2e/.
 const usePreview = process.env.E2E_USE_PREVIEW === '1';
+const build = process.env.E2E_SKIP_BUILD === '1' ? '' : 'npm run build:e2e && ';
 
 export default defineConfig({
   testDir: './e2e',
@@ -41,11 +44,11 @@ export default defineConfig({
   ],
   webServer: {
     command: usePreview
-      ? `npm run preview -- --port ${PORT} --strictPort`
-      : `npm run dev -- --port ${PORT} --strictPort`,
+      ? `${build}npm run preview -- --outDir dist-e2e --port ${PORT} --strictPort`
+      : `npm run dev -- --mode e2e --port ${PORT} --strictPort`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
     stdout: 'pipe',
     stderr: 'pipe',
   },

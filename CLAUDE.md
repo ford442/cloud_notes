@@ -10,9 +10,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm run dev           # Start dev server (Vite HMR enabled)
-npm run build         # Typecheck src/, vite.config.ts and e2e/, then Vite production build
+npm run build         # Typecheck src/ (and its tests), vite.config.ts and e2e/, then Vite production build
 npm run lint          # Run ESLint on all TS/TSX files
 npm run preview       # Preview production build locally
+npm run test:unit     # Vitest unit and property tests (src/**/*.test.ts)
 npm test              # Playwright smoke suite (starts the dev server itself)
 npm run test:ui       # Playwright interactive UI mode
 npm run index-mods    # Index mods (runs Python script in sibling contabo_storage_manager)
@@ -115,32 +116,51 @@ FTS5 is not compiled into `wa-sqlite@1.0.0`; Fuse.js remains the search engine.
 
 ## Testing & Verification
 
-There is no unit test runner. `npm test` runs a Playwright smoke suite from `e2e/`:
+Two suites: Vitest for logic, Playwright for the app.
+
+**Unit tests** (`npm run test:unit`) live beside the code as `src/**/*.test.ts` and run in
+Node (configured in `vite.config.ts`, typechecked by `tsconfig.test.json`). They cover
+BlockBridge (fast-check properties: byte-for-byte round trip, id reuse, `setTaskChecked`),
+merge hunks, both encryption envelopes, metadata, serialization, link extraction, `slugify`,
+the offline replay queue (on `fake-indexeddb`) and the SQLite `MIGRATIONS` / `resolved_links`
+view (wa-sqlite's synchronous build, in memory). Put pure logic tests here, not in `e2e/`.
+
+**Smokes** (`npm test`) run from `e2e/`:
 
 - On a fresh machine, install the browser once with
   `npx playwright install --with-deps chromium`. CI already does this in
   `.github/workflows/ci.yml`.
-- `e2e/local-index.spec.ts` — 4 smokes for the local SQLite index: BlockBridge round trip,
-  blocks/links persisting across a reload, Linked References from SQL (`[[Title]]`), and graph
-  edges from SQL vs. the parsing fallback (`cloud_notes_local_index = "off"`).
-- `e2e/smoke.spec.ts` — 23 smokes: app shell + rich editor mount, note list from the VPS,
+- `e2e/local-index.spec.ts` — 3 smokes for the local SQLite index: blocks/links persisting
+  across a reload, Linked References from SQL (`[[Title]]`), and graph edges from SQL vs. the
+  parsing fallback (`cloud_notes_local_index = "off"`).
+- `e2e/smoke.spec.ts` — 24 smokes: app shell + rich editor mount, note list from the VPS,
   create/save a note, command palette (`Cmd/Ctrl+K`), sync success toast, sync failure
   toast, AES-GCM encrypt/decrypt round trip, palette per-note Encrypt/Decrypt, legacy
   `---ENCRYPTED_V1---` note decrypt, effects media panel, RAG chat (`Cmd/Ctrl+J`),
   graph view, offline create → reconnect without duplicates, writes to the exact object
   name, a queued delete surviving Sync with VPS, the sync conflict merge dialog (merge and dismiss),
-  graph edges from note-body links, toolbar Flashcards/Library buttons, and an unsaved draft not outliving a reload.
+  graph edges from note-body links, toolbar Flashcards/Library buttons, the Simple editor formatting toolbar, display titles
+  surviving a reload, and an unsaved draft not outliving a reload.
 - `e2e/fixtures.ts` — mocks the VPS notes host and the Google Cloud Storage JSON API so the
   suite is hermetic (`backend.failWith` / `backend.failRequest` inject server errors): no credentials, no outbound network. **Keep new smokes that way** —
   extend the mocks rather than reaching for the real services.
 - Playwright's `webServer` boots Vite, so no second terminal is needed. Run a single smoke
-  with `npx playwright test -g "command palette"`, or run everything against the production
-  build with `E2E_USE_PREVIEW=1 E2E_PORT=4173 npm test`.
+  with `npx playwright test -g "command palette"`, or run everything against a production
+  build with `E2E_USE_PREVIEW=1 E2E_PORT=4173 npm test` (it builds into `dist-e2e/` first;
+  `E2E_SKIP_BUILD=1` reuses it).
+- Never `import('/src/...')` from a page: a build has no source URLs. Assert on the DOM, or
+  extend the small hook in `src/testHook.ts`. It is registered only in Vite's `e2e` mode
+  (`.env.e2e` sets `VITE_E2E=1`), which both Playwright modes use, so a server you started
+  yourself for `npm test` to reuse needs `npm run dev -- --mode e2e`.
+- If every smoke fails with "Playwright was just installed or updated", the installed
+  Chromium does not match the pinned Playwright. Point at the one you have:
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm test`.
 
 `verification/verify_rag_chat.py` is a standalone Python/Playwright script for the RAG chat
 flow and needs `npm run dev` running. Prefer adding TypeScript smokes under `e2e/`.
 
-CI (`.github/workflows/ci.yml`) runs lint, build and the smokes on every pull request.
+CI (`.github/workflows/ci.yml`) runs lint, unit tests and build on every pull request, then
+the smokes twice: against the dev server and against the `dist-e2e` artifact.
 
 ## Type Safety
 
@@ -179,7 +199,7 @@ secrets. **Never commit deployment credentials.**
 
 ## Known Limitations & TODOs
 
-- No unit test framework; coverage is the Playwright smoke suite plus manual testing.
+- No component tests; the UI is covered by the Playwright smokes plus manual testing.
 - React Compiler is not enabled (impacts build performance).
 - Relaxed ESLint rules; future refactor may tighten type checking.
 - Several bundle chunks exceed 500 kB; `vite build` warns about this.
