@@ -16,6 +16,7 @@ interface SettingsModalProps {
 import { ExportService } from '../utils/ExportService';
 import { SemanticService } from '../services/semantic';
 import { normalizeFlacApiUrl } from '../utils/flac';
+import { getVpsBaseUrl } from '../services/baseUrl';
 import { vpsStorageAPI } from '../services/vpsStorageAPI';
 import { MigrationDashboard } from './MigrationDashboard';
 
@@ -52,7 +53,7 @@ export const SettingsModal = ({ isOpen, onClose, authorName, setAuthorName, them
       setKeyPersisted(EncryptionService.isKeyPersisted());
       setEncryptionKey(unlocked ? EncryptionService.getOrInitPassword() : '');
       setShowKey(false);
-      setApiUrl(localStorage.getItem('api_url') || 'https://storage.noahcohn.com');
+      setApiUrl(getVpsBaseUrl());
       setFlacApiUrl(normalizeFlacApiUrl(localStorage.getItem('flac_api_url') || ''));
     }
   }, [isOpen]);

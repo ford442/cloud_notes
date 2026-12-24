@@ -24,12 +24,12 @@ export class NotesHttpError extends Error {
 export async function fetchWithRetry(
   url: string,
   options: RequestInit = {},
-  retries = 2,
+  attempts = 2,
   timeoutMs = 8000,
 ): Promise<Response> {
   let lastError = new Error('fetchWithRetry failed');
 
-  for (let i = 0; i < retries; i++) {
+  for (let i = 0; i < attempts; i++) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -45,7 +45,7 @@ export async function fetchWithRetry(
       } else {
         console.warn(`[Fetch Error] ${url} failed on attempt ${i + 1}`, err);
       }
-      if (i < retries - 1) {
+      if (i < attempts - 1) {
         await new Promise(r => setTimeout(r, 1000 * Math.pow(2, i)));
       }
     }
@@ -198,6 +198,9 @@ export const namedNotes = {
 
 // ── Samples ──────────────────────────────────────────────────────────────────
 
+/** Long enough for a multi-MB body on a slow link. */
+const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+
 export async function uploadFile(
   file: File,
   author: string,
@@ -212,7 +215,7 @@ export async function uploadFile(
     const res = await fetchWithRetry(`${getVpsBaseUrl()}/api/samples`, {
       method: 'POST',
       body: formData,
-    });
+    }, 1, UPLOAD_TIMEOUT_MS); // one attempt: a re-send could store the sample twice
     if (!res.ok) throw new Error(await res.text());
     const data = await res.json();
     return { success: true, id: data.id };

@@ -1,6 +1,6 @@
 /**
  * Songs API adapter for contabo_storage_manager
- * Base URL: https://storage.noahcohn.com (configurable via localStorage 'api_url')
+ * Base URL: see getVpsBaseUrl() in baseUrl.ts
  * Endpoints: /api/songs/dirs/*
  */
 
